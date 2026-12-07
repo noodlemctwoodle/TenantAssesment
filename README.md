@@ -1,7 +1,5 @@
 # Zero Trust Assessment and Azure Resource Inventory: install and run guide
 
-Nov 30, 2026
-
 ## Contents
 
 - [Overview](#overview)
