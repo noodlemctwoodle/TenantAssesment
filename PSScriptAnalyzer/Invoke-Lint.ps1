@@ -17,12 +17,12 @@
     The files to check, relative to the repository root. Leave it out to check every PowerShell file.
 
 .EXAMPLE
-    ./Tools/Invoke-Lint.ps1
+    ./PSScriptAnalyzer/Invoke-Lint.ps1
 
     Checks every PowerShell file in the repository.
 
 .EXAMPLE
-    ./Tools/Invoke-Lint.ps1 -Path 'Install-Assessment.ps1'
+    ./PSScriptAnalyzer/Invoke-Lint.ps1 -Path 'Install-Assessment.ps1'
 
     Checks one file.
 

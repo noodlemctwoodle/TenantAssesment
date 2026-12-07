@@ -1,6 +1,6 @@
 <#
     PSScriptAnalyzer profile for every PowerShell file in this repository, taken from the Cartographer repository.
-    Tools/Invoke-Lint.ps1 runs every file through it, and CI runs that on every push and pull request.
+    PSScriptAnalyzer/Invoke-Lint.ps1 runs every file through it, and CI runs that on every push and pull request.
     Every built-in rule runs at every severity, plus the opt-in rules the coding standard needs: OTBS braces,
     consistent whitespace and indentation, aligned hashtables, lowercase keywords and operators, single-quoted
     constant strings, no semicolon line terminators, named parameters and comment-based help on every function.

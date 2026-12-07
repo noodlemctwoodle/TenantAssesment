@@ -1,5 +1,5 @@
 # Runs PSScriptAnalyzer over every PowerShell file on each push and pull request to main.
-# The profiles are in PSScriptAnalyzer/ and the runner is Tools/Invoke-Lint.ps1, which you can run
+# The profiles and the runner, Invoke-Lint.ps1, are in PSScriptAnalyzer/. You can run it
 # locally too. Windows is used so the command-casing check can see the Windows-only cmdlets the
 # setup script calls.
 
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 # Pinned so a new PSScriptAnalyzer release can't change the result without a change here.
-# Tools/Invoke-Lint.ps1 expects the same version.
+# PSScriptAnalyzer/Invoke-Lint.ps1 expects the same version.
 env:
   PSSA_VERSION: "1.25.0"
 
@@ -38,4 +38,4 @@ jobs:
 
       - name: Run PSScriptAnalyzer
         shell: pwsh
-        run: ./Tools/Invoke-Lint.ps1
+        run: ./PSScriptAnalyzer/Invoke-Lint.ps1

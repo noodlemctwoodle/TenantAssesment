@@ -1,5 +1,5 @@
 <#
-    Formatting-only PSScriptAnalyzer profile, taken from the Cartographer repository. Tools/Invoke-Lint.ps1 runs
+    Formatting-only PSScriptAnalyzer profile, taken from the Cartographer repository. PSScriptAnalyzer/Invoke-Lint.ps1 runs
     it as a second pass over every file, with PSUseCorrectCasing's command check on. The main profile turns that
     check off because, mixed with every other rule, its command lookup can crash PSScriptAnalyzer 1.25
     (PSScriptAnalyzer issue 1708). The other rules repeat the main profile's settings so both passes agree.
