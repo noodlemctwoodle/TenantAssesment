@@ -1,22 +1,3 @@
-<#PSScriptInfo
-.VERSION 1.0.0
-.GUID 46feb1ab-ee3c-45a4-847c-0f6f3d85bfb7
-.AUTHOR noodlemctwoodle
-.COMPANYNAME
-.COPYRIGHT
-.TAGS ZeroTrustAssessment AzureResourceInventory ServicePrincipal Entra Azure Security
-.LICENSEURI
-.PROJECTURI https://github.com/noodlemctwoodle/TenantAssesment
-.ICONURI
-.EXTERNALMODULEDEPENDENCIES
-.REQUIREDSCRIPTS
-.EXTERNALSCRIPTDEPENDENCIES
-.RELEASENOTES
-    1.0.0  First release. Sets up one certificate-only service principal for ZTA and ARI, installs the modules
-           and the versions ZTA pins, writes Start-ZTA.ps1 and Start-ARI.ps1, and removes everything it created
-           and installed with -Remove.
-#>
-
 #Requires -Version 5.1
 <#
 .SYNOPSIS
@@ -139,9 +120,17 @@
     It exits with code 1 if a step fails, and 10 if -Remove stopped without removing anything.
 
 .NOTES
-    Version
-      The version and release notes are in the PSScriptInfo block at the top of this file. The script shows
-      its version when it starts, and saves it in connection-info.json, install-record.json and the Start scripts.
+    Version     1.0.0
+    Author      noodlemctwoodle
+    Project     https://github.com/noodlemctwoodle/TenantAssesment
+
+    Release notes
+      1.0.0  First release. Sets up one certificate-only service principal for ZTA and ARI, installs the
+             modules and the versions ZTA pins, writes Start-ZTA.ps1 and Start-ARI.ps1, and removes
+             everything it created and installed with -Remove.
+
+    The script reads its version from the Version line above, shows it when it starts, and saves it in
+    connection-info.json, install-record.json and the Start scripts.
 
     Requirements
       - Windows with Windows PowerShell 5.1 or later to start the script. The script installs PowerShell 7.6
@@ -158,6 +147,9 @@
       The certificate's private key stays in the current Windows user's store and can't be exported unless
       SharePoint is included. Anyone who can sign in as that Windows account can use the app, so treat the
       account and the machine as privileged.
+
+.LINK
+    https://github.com/noodlemctwoodle/TenantAssesment
 
 .LINK
     https://github.com/microsoft/zerotrustassessment
@@ -212,9 +204,9 @@ $ProgressPreference = 'SilentlyContinue'
 #>
 if (-not $OutputPath) { $OutputPath = Join-Path -Path $PSScriptRoot -ChildPath 'output' }
 
-<# The version is read from the PSScriptInfo block at the top of this file, so it's only ever set in one place. #>
+<# The version is read from the Version line in the help's NOTES, so it's only ever set in one place. #>
 $script:ScriptVersion = 'unknown'
-$versionLine = Select-String -LiteralPath $PSCommandPath -Pattern '^\.VERSION\s+(\S+)' -List -ErrorAction SilentlyContinue
+$versionLine = Select-String -LiteralPath $PSCommandPath -Pattern '^\s+Version\s+(\d+(\.\d+){1,3})\s*$' -List -ErrorAction SilentlyContinue
 if ($versionLine) { $script:ScriptVersion = $versionLine.Matches[0].Groups[1].Value }
 <# Show progress messages unless the caller chose otherwise with -InformationAction. #>
 if (-not $PSBoundParameters.ContainsKey('InformationAction')) { $InformationPreference = 'Continue' }
