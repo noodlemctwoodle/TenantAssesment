@@ -1,0 +1,60 @@
+# Everything ZTA, ARI and Install-Assessment.ps1 write holds tenant data or sign-in details.
+# None of it belongs in source control. Only the script, the README and this file are tracked.
+
+# Setup output: connection details, generated Start scripts, install record and all reports
+output/
+connection-info.json
+install-record.json
+Start-ZTA.ps1
+Start-ARI.ps1
+
+# Report folders, wherever a run was pointed
+Reports/
+ZeroTrustReport/
+ZTA-*/
+ARI-*/
+
+# Zero Trust Assessment exports, database, reports and logs
+zt-export/
+ZeroTrustAssessmentReport*.html
+ZeroTrustAssessmentReport*.json
+ZeroTrustWorkshop.json
+*.db
+*.db.wal
+*.duckdb
+log/
+logs/
+*.log
+
+# Support packages (New-PSFSupportPackage and -ExportLog)
+support/
+*.cliDat
+*.zip
+
+# Azure Resource Inventory workbooks, diagrams and working files
+AzureResourceInventory*/
+AzureResourceInventory_*.xlsx
+AzureResourceInventory_*.xml
+*.xlsx
+DiagramCache/
+ReportCache/
+
+# Certificates and keys
+*.pfx
+*.p12
+*.cer
+*.crt
+*.pem
+*.key
+
+# Secrets and local settings
+.env
+*.secret
+*.local.json
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
