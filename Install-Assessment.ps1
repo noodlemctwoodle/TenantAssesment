@@ -252,10 +252,10 @@ $script:FallbackGraphPermissions = @(
     app IDs and are the same in every tenant. The permission IDs are looked up by name at run time.
 #>
 $script:OtherApiPermissions = @(
-    @{ Service = 'ExchangeOnline';     ResourceAppId = '00000002-0000-0ff1-ce00-000000000000'; Name = 'Office 365 Exchange Online';           Permissions = @('Exchange.ManageAsApp') }
+    @{ Service = 'ExchangeOnline'; ResourceAppId = '00000002-0000-0ff1-ce00-000000000000'; Name = 'Office 365 Exchange Online'; Permissions = @('Exchange.ManageAsApp') }
     @{ Service = 'SecurityCompliance'; ResourceAppId = '00000007-0000-0ff1-ce00-000000000000'; Name = 'Microsoft Exchange Online Protection'; Permissions = @('Exchange.ManageAsApp') }
-    @{ Service = 'AipService';         ResourceAppId = '00000012-0000-0000-c000-000000000000'; Name = 'Azure Rights Management Services';     Permissions = @('Application.Read.All') }
-    @{ Service = 'SharePointOnline';   ResourceAppId = '00000003-0000-0ff1-ce00-000000000000'; Name = 'Office 365 SharePoint Online';         Permissions = @('Sites.FullControl.All') }
+    @{ Service = 'AipService'; ResourceAppId = '00000012-0000-0000-c000-000000000000'; Name = 'Azure Rights Management Services'; Permissions = @('Application.Read.All') }
+    @{ Service = 'SharePointOnline'; ResourceAppId = '00000003-0000-0ff1-ce00-000000000000'; Name = 'Office 365 SharePoint Online'; Permissions = @('Sites.FullControl.All') }
 )
 
 <#
@@ -263,14 +263,14 @@ $script:OtherApiPermissions = @(
     directory roles in the app's token. Both are read-only. The template IDs are checked by name before use.
 #>
 $script:DirectoryRoles = @(
-    @{ Name = 'Global Reader';   TemplateId = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451' }
+    @{ Name = 'Global Reader'; TemplateId = 'f2ef992c-3afb-46b9-b7cf-a126ee74c451' }
     @{ Name = 'Security Reader'; TemplateId = '5d6b6bb7-de71-4623-b4af-96380a352509' }
 )
 
 <# Azure RBAC roles, all read-only. The role definition IDs are checked by name before use. #>
 $script:AzureRoles = @(
-    @{ Name = 'Reader';                 Id = 'acdd72a7-3385-48ef-bd42-f606fba81ae7' }   <# ZTA and ARI #>
-    @{ Name = 'Security Reader';        Id = '39bc4728-0917-49c7-9d2c-d95423bc2eb4' }   <# ARI -SecurityCenter #>
+    @{ Name = 'Reader'; Id = 'acdd72a7-3385-48ef-bd42-f606fba81ae7' }   <# ZTA and ARI #>
+    @{ Name = 'Security Reader'; Id = '39bc4728-0917-49c7-9d2c-d95423bc2eb4' }   <# ARI -SecurityCenter #>
     @{ Name = 'Cost Management Reader'; Id = '72fafb9e-0641-4937-9268-a91bfd8191a3' }   <# ARI cost data #>
 )
 
@@ -370,7 +370,7 @@ function Read-YesNo {
         if ([string]::IsNullOrWhiteSpace($answer)) { return $Default }
         switch -Regex ($answer.Trim()) {
             '^(y|yes)$' { return $true }
-            '^(n|no)$'  { return $false }
+            '^(n|no)$' { return $false }
         }
         Write-Warning 'Please answer y or n.'
     }
@@ -527,13 +527,11 @@ function Invoke-MicrosoftInstaller {
         Write-Info "Installing $Description. Windows will ask you to approve it."
         if ([System.IO.Path]::GetExtension($installer) -eq '.msi') {
             $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList (@('/i', "`"$installer`"") + $ArgumentList) -Verb RunAs -Wait -PassThru
-        }
-        else {
+        } else {
             $process = Start-Process -FilePath $installer -ArgumentList $ArgumentList -Verb RunAs -Wait -PassThru
         }
         if ($SuccessCode -notcontains $process.ExitCode) { throw "The $Description installer failed with exit code $($process.ExitCode)." }
-    }
-    finally {
+    } finally {
         Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
     }
 }
@@ -598,11 +596,9 @@ function Invoke-InPowerShell7 {
         $value = $entry.Value
         if ($value -is [System.Management.Automation.SwitchParameter]) {
             '-{0}:${1}' -f $entry.Key, $value.IsPresent.ToString().ToLowerInvariant()
-        }
-        elseif ($value -is [array]) {
+        } elseif ($value -is [array]) {
             '-{0} {1}' -f $entry.Key, (($value | ForEach-Object { & $quote $_ }) -join ',')
-        }
-        else {
+        } else {
             '-{0} {1}' -f $entry.Key, (& $quote $value)
         }
     }
@@ -668,8 +664,7 @@ function Install-GalleryModule {
         $install.Path = $Path
         <# IncludeXml writes the same install record that Install-Module would, so other tools see it as installed. #>
         $install.IncludeXml = $true
-    }
-    else {
+    } else {
         $install.Scope = 'CurrentUser'
     }
     $label = if ($Version) { "$Name $Version" } else { $Name }
@@ -677,8 +672,7 @@ function Install-GalleryModule {
         try {
             if ($Path) { Save-PSResource @install } else { Install-PSResource @install }
             return
-        }
-        catch {
+        } catch {
             if ($attempt -eq 3) {
                 $manual = "pwsh -NoProfile -Command `"Install-PSResource -Name $Name$(if ($Version) { " -Version $Version" }) -Repository PSGallery -Scope CurrentUser -TrustRepository -Verbose`""
                 throw ("Couldn't download {0} from the PowerShell Gallery after 3 tries: {1} To see the full error, run: {2}" -f $label, $_.Exception.Message, $manual)
@@ -730,13 +724,13 @@ function Get-ZtPinnedModule {
         System.Collections.Hashtable per module, with Name and Version.
     #>
     $fallback = @(
-        @{ Name = 'PSFramework';                            Version = '1.14.457' }
-        @{ Name = 'Microsoft.Graph.Authentication';         Version = '2.40.0' }
-        @{ Name = 'Microsoft.Graph.Beta.Teams';             Version = '2.40.0' }
-        @{ Name = 'Az.Accounts';                            Version = '5.5.3' }
-        @{ Name = 'ExchangeOnlineManagement';               Version = '3.10.1' }
+        @{ Name = 'PSFramework'; Version = '1.14.457' }
+        @{ Name = 'Microsoft.Graph.Authentication'; Version = '2.40.0' }
+        @{ Name = 'Microsoft.Graph.Beta.Teams'; Version = '2.40.0' }
+        @{ Name = 'Az.Accounts'; Version = '5.5.3' }
+        @{ Name = 'ExchangeOnlineManagement'; Version = '3.10.1' }
         @{ Name = 'Microsoft.Online.SharePoint.PowerShell'; Version = '16.0.27612.12000' }
-        @{ Name = 'AipService';                             Version = '3.1.0.0' }
+        @{ Name = 'AipService'; Version = '3.1.0.0' }
     )
     $zta = Get-Module -Name ZeroTrustAssessment -ListAvailable | Sort-Object -Property Version -Descending | Select-Object -First 1
     try {
@@ -749,16 +743,15 @@ function Get-ZtPinnedModule {
             $specs += @($manifest.PrivateData.WindowsPowerShellRequiredModules)
         }
         $list = @(foreach ($spec in $specs) {
-            if ($spec -is [hashtable] -and $spec.ModuleName -and $spec.RequiredVersion) {
-                @{ Name = $spec.ModuleName; Version = $spec.RequiredVersion }
-            }
-        })
+                if ($spec -is [hashtable] -and $spec.ModuleName -and $spec.RequiredVersion) {
+                    @{ Name = $spec.ModuleName; Version = $spec.RequiredVersion }
+                }
+            })
         if ($list.Count -gt 0) {
             Write-Ok "ZeroTrustAssessment $($zta.Version) pins $($list.Count) module versions."
             return $list
         }
-    }
-    catch {
+    } catch {
         Write-Verbose "Couldn't read the ZeroTrustAssessment manifest: $($_.Exception.Message)"
     }
     Write-Warning "Couldn't read the pinned versions from the ZeroTrustAssessment module. Using the versions for ZTA 3.1.0."
@@ -786,8 +779,7 @@ function Install-AssessmentDependency {
         Write-Info 'Updating PSResourceGet...'
         Install-GalleryModule -Name Microsoft.PowerShell.PSResourceGet
         Write-Ok 'Updated PSResourceGet. The new version is used from the next PowerShell session.'
-    }
-    else {
+    } else {
         Write-Ok "PSResourceGet $($resourceGet.Version) is new enough."
     }
 
@@ -796,10 +788,10 @@ function Install-AssessmentDependency {
         <# Get-Module doesn't search ZTA's folder outside ZTA, so read the module manifests there directly. #>
         $moduleFolder = Join-Path -Path $script:ZtModuleCache -ChildPath $module.Name
         $installed = @(Get-ChildItem -Path $moduleFolder -Filter "$($module.Name).psd1" -Recurse -Depth 1 -File -ErrorAction SilentlyContinue |
-            Where-Object {
-                $data = Import-PowerShellDataFile -Path $_.FullName -ErrorAction SilentlyContinue
-                $data -and [version] $data['ModuleVersion'] -eq [version] $module.Version
-            })
+                Where-Object {
+                    $data = Import-PowerShellDataFile -Path $_.FullName -ErrorAction SilentlyContinue
+                    $data -and [version] $data['ModuleVersion'] -eq [version] $module.Version
+                })
         if ($installed.Count -gt 0) {
             Write-Ok "$($module.Name) $($module.Version) is in ZTA's module folder."
             continue
@@ -893,36 +885,35 @@ function Get-ZtGraphPermission {
     try {
         if ($null -eq $module) { throw 'ZeroTrustAssessment is not installed.' }
         $files = @(Get-ChildItem -Path $module.ModuleBase -Recurse -File -Include '*.ps1', '*.psm1' |
-            Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'function\s+Get-ZtGraphScope\b' -Quiet })
+                Where-Object { Select-String -LiteralPath $_.FullName -Pattern 'function\s+Get-ZtGraphScope\b' -Quiet })
         foreach ($file in $files) {
             $tokens = $null
             $parseErrors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref] $tokens, [ref] $parseErrors)
             $function = $ast.Find({
-                param($node)
-                $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-ZtGraphScope'
-            }, $true)
+                    param($node)
+                    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-ZtGraphScope'
+                }, $true)
             if ($null -eq $function) { continue }
             <# Find the assignment to $scopes and collect the string values in it. #>
             $assignment = $function.Body.Find({
-                param($node)
-                $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
-                $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
-                $node.Left.VariablePath.UserPath -eq 'scopes'
-            }, $true)
+                    param($node)
+                    $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                    $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+                    $node.Left.VariablePath.UserPath -eq 'scopes'
+                }, $true)
             if ($null -eq $assignment) { continue }
             $strings = $assignment.Right.FindAll({
-                param($node)
-                $node -is [System.Management.Automation.Language.StringConstantExpressionAst]
-            }, $true)
+                    param($node)
+                    $node -is [System.Management.Automation.Language.StringConstantExpressionAst]
+                }, $true)
             $list = @($strings | ForEach-Object { $_.Value } | Where-Object { $_ -match '^[A-Za-z][A-Za-z0-9.-]+$' } | Sort-Object -Unique)
             if ($list.Count -gt 0) {
                 Write-Ok "Read $($list.Count) Graph permissions from ZeroTrustAssessment $($module.Version)."
                 return $list
             }
         }
-    }
-    catch {
+    } catch {
         Write-Verbose "Couldn't read Get-ZtGraphScope: $($_.Exception.Message)"
     }
     Write-Warning "Couldn't read the list from the ZeroTrustAssessment module. Using the built-in list of $($script:FallbackGraphPermissions.Count)."
@@ -1044,8 +1035,7 @@ function Invoke-Graph {
                 flat array, including an empty one when Graph found nothing.
             #>
             return $items.ToArray()
-        }
-        catch {
+        } catch {
             $attempt++
             if ($attempt -gt $Retry) { throw }
             Write-Verbose "Graph $Method $Uri failed, retrying ($attempt of $Retry): $($_.Exception.Message)"
@@ -1134,13 +1124,12 @@ function Get-CertificateKeyInfo {
         if ($rsa -is [System.Security.Cryptography.RSACng]) {
             $policy = $rsa.Key.ExportPolicy
             $exportable = ($policy -band [System.Security.Cryptography.CngExportPolicies]::AllowExport) -ne 0 -or
-                          ($policy -band [System.Security.Cryptography.CngExportPolicies]::AllowPlaintextExport) -ne 0
+            ($policy -band [System.Security.Cryptography.CngExportPolicies]::AllowPlaintextExport) -ne 0
             <# A CSP key opened through CNG still reports its CSP provider name. #>
             $isCsp = $rsa.Key.Provider.Provider -eq $script:CspProvider
         }
         return @{ HasPrivateKey = $true; IsCsp = $isCsp; Exportable = $exportable; KeySize = $rsa.KeySize }
-    }
-    finally { $rsa.Dispose() }
+    } finally { $rsa.Dispose() }
 }
 
 function Find-ReusableCertificate {
@@ -1212,7 +1201,7 @@ function New-AssessmentCertificate {
     }
     $created = New-SelfSignedCertificate @params
     <# Read it back from the store so we have a native certificate object. #>
-    $certificate = Get-Item -Path ("Cert:\CurrentUser\My\{0}" -f $created.Thumbprint)
+    $certificate = Get-Item -Path ('Cert:\CurrentUser\My\{0}' -f $created.Thumbprint)
     $key = Get-CertificateKeyInfo -Certificate $certificate
     if (-not $key.HasPrivateKey) { throw 'The new certificate has no usable private key.' }
     if (-not $key.IsCsp) { Write-Warning "Couldn't confirm the key uses $($script:CspProvider). Exchange Online needs a CSP key." }
@@ -1251,17 +1240,17 @@ function Resolve-ApiPermission {
         }
         foreach ($permission in $entry.Permissions) {
             $role = @($resource.appRoles | Where-Object {
-                $_.value -eq $permission -and $_.isEnabled -and (@($_.allowedMemberTypes) -contains 'Application')
-            }) | Select-Object -First 1
+                    $_.value -eq $permission -and $_.isEnabled -and (@($_.allowedMemberTypes) -contains 'Application')
+                }) | Select-Object -First 1
             if ($null -eq $role) { $missing.Add("$($entry.Name): $permission"); continue }
             $resolved.Add([pscustomobject]@{
-                Service       = $entry.Service
-                ResourceName  = $entry.Name
-                ResourceAppId = $entry.ResourceAppId
-                ResourceId    = $resource.id
-                Permission    = $permission
-                AppRoleId     = $role.id
-            })
+                    Service       = $entry.Service
+                    ResourceName  = $entry.Name
+                    ResourceAppId = $entry.ResourceAppId
+                    ResourceId    = $resource.id
+                    Permission    = $permission
+                    AppRoleId     = $role.id
+                })
         }
     }
     return [pscustomobject]@{ Resolved = $resolved.ToArray(); Missing = $missing.ToArray() }
@@ -1354,8 +1343,8 @@ function Set-AssessmentApplication {
         (admin consent) happens later, in Grant-ApiPermission.
     #>
     $requiredResourceAccess = @($Permission | Group-Object -Property ResourceAppId | ForEach-Object {
-        @{ resourceAppId = $_.Name; resourceAccess = @($_.Group | ForEach-Object { @{ id = $_.AppRoleId; type = 'Role' } }) }
-    })
+            @{ resourceAppId = $_.Name; resourceAccess = @($_.Group | ForEach-Object { @{ id = $_.AppRoleId; type = 'Role' } }) }
+        })
 
     <# Hardened settings, applied on every run so drift gets corrected. #>
     $settings = @{
@@ -1378,8 +1367,7 @@ function Set-AssessmentApplication {
         $app = $Existing
         $null = Invoke-Graph -Method PATCH -Uri "v1.0/applications/$($app.id)" -Body $settings
         Write-Ok "Updated the app registration (client ID $($app.appId))."
-    }
-    else {
+    } else {
         $body = $settings.Clone()
         $body.displayName = $DisplayName
         $app = Invoke-Graph -Method POST -Uri 'v1.0/applications' -Body $body
@@ -1406,8 +1394,7 @@ function Set-AssessmentApplication {
         $body.appId = $app.appId
         $sp = Invoke-Graph -Method POST -Uri 'v1.0/servicePrincipals' -Body $body -Retry 4
         Write-Ok 'Created the service principal.'
-    }
-    else {
+    } else {
         $null = Invoke-Graph -Method PATCH -Uri "v1.0/servicePrincipals/$($sp.id)" -Body $spSettings
         Write-Ok 'Service principal already exists.'
     }
@@ -1439,16 +1426,16 @@ function Add-CertificateToApplication {
     }
     <# Updating keyCredentials replaces the whole list, so every certificate that should stay is sent back. #>
     $keep = @($existing | Where-Object { $_.End -gt $now -and $_.Key } | ForEach-Object {
-        @{
-            keyId         = $_.KeyId
-            type          = $_.Type
-            usage         = $_.Usage
-            key           = $_.Key
-            displayName   = $_.DisplayName
-            startDateTime = $_.Start.ToString('o')
-            endDateTime   = $_.End.ToString('o')
-        }
-    })
+            @{
+                keyId         = $_.KeyId
+                type          = $_.Type
+                usage         = $_.Usage
+                key           = $_.Key
+                displayName   = $_.DisplayName
+                startDateTime = $_.Start.ToString('o')
+                endDateTime   = $_.End.ToString('o')
+            }
+        })
     $dropped = $existing.Count - $keep.Count
     if ($alreadyThere) {
         <# Only clean-up is needed: rewrite the list without the expired certificates. #>
@@ -1561,8 +1548,7 @@ function Test-RoleAssignmentPermission {
     $action = 'Microsoft.Authorization/roleAssignments/write'
     try {
         $response = Invoke-Arm -Method GET -Path ('{0}/providers/Microsoft.Authorization/permissions?api-version=2022-04-01' -f $Scope)
-    }
-    catch {
+    } catch {
         Write-Verbose "Couldn't read permissions at ${Scope}: $($_.Exception.Message)"
         return $false
     }
@@ -1604,7 +1590,7 @@ function Expand-AllSubscriptionScope {
         $subscriptions = @(Get-AzSubscription -TenantId $TenantId -WarningAction SilentlyContinue | Where-Object { $_.State -eq 'Enabled' })
         if ($subscriptions.Count -eq 0) { throw 'Your Azure account can''t see any enabled subscriptions in this tenant.' }
         Write-Warning ("You can't assign roles at the tenant root management group, so the roles will go on each of the " +
-                       "$($subscriptions.Count) subscriptions you can see. Subscriptions created later aren't covered until you run this script again.")
+            "$($subscriptions.Count) subscriptions you can see. Subscriptions created later aren't covered until you run this script again.")
         foreach ($subscription in $subscriptions) { "/subscriptions/$($subscription.Id)" }
     }
 }
@@ -1642,8 +1628,8 @@ function Grant-AzureRole {
                     removed by someone else later.
                 #>
                 $exists = @($current | Where-Object {
-                    $null -ne $_ -and $_.properties.scope -eq $scopeItem -and $_.properties.roleDefinitionId -like "*/$($item.Id)"
-                }).Count -gt 0
+                        $null -ne $_ -and $_.properties.scope -eq $scopeItem -and $_.properties.roleDefinitionId -like "*/$($item.Id)"
+                    }).Count -gt 0
                 if ($exists) { Write-Ok "$($item.Name) is already assigned."; continue }
                 $body = @{
                     properties = @{
@@ -1658,10 +1644,9 @@ function Grant-AzureRole {
                 $null = Invoke-Arm -Method PUT -Path $path -Body $body -AllowedErrorCode 'RoleAssignmentExists'
                 Write-Ok "Assigned $($item.Name)."
             }
-        }
-        catch {
+        } catch {
             throw ("Couldn't assign Azure roles at {0}. You need Owner, User Access Administrator or Role Based Access Control Administrator there. " +
-                   "For the tenant root group, a Global Administrator may first need to turn on 'Access management for Azure resources'. Details: {1}") -f $scopeItem, $_.Exception.Message
+                "For the tenant root group, a Global Administrator may first need to turn on 'Access management for Azure resources'. Details: {1}") -f $scopeItem, $_.Exception.Message
         }
     }
 }
@@ -1836,11 +1821,11 @@ function Save-InstallRecord {
         if ($item -and -not $folders.Contains($item)) { $folders.Add($item) }
     }
     $record = [ordered]@{
-        Note        = 'Written by Install-Assessment.ps1. Lists only what setup installed, so -Remove can uninstall exactly that.'
+        Note          = 'Written by Install-Assessment.ps1. Lists only what setup installed, so -Remove can uninstall exactly that.'
         ScriptVersion = $script:ScriptVersion
-        PowerShell7 = [bool] ($PowerShell7 -or ($current -and $current.PowerShell7))
-        VisualCpp   = [bool] ($VisualCpp -or ($current -and $current.VisualCpp))
-        Folders     = $folders.ToArray()
+        PowerShell7   = [bool] ($PowerShell7 -or ($current -and $current.PowerShell7))
+        VisualCpp     = [bool] ($VisualCpp -or ($current -and $current.VisualCpp))
+        Folders       = $folders.ToArray()
     }
     $null = New-Item -Path $Path -ItemType Directory -Force
     $record | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path -Path $Path -ChildPath 'install-record.json') -Encoding UTF8
@@ -1884,7 +1869,7 @@ function Get-VisualCppUninstallEntry {
         The registry entry, or $null.
     #>
     $architecture = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
-    @(Get-UninstallEntry -Pattern ("^Microsoft Visual C\+\+ 2015-20\d\d Redistributable \({0}\)" -f $architecture)) | Select-Object -First 1
+    @(Get-UninstallEntry -Pattern ('^Microsoft Visual C\+\+ 2015-20\d\d Redistributable \({0}\)' -f $architecture)) | Select-Object -First 1
 }
 
 function Get-AssessmentInstallPlan {
@@ -1905,8 +1890,7 @@ function Get-AssessmentInstallPlan {
     $record = Read-InstallRecord -Path $OutputPath
     if ($record) {
         $folders = @($record.Folders)
-    }
-    else {
+    } else {
         $documents = [Environment]::GetFolderPath('MyDocuments')
         $folders = @(
             Join-Path -Path $documents -ChildPath 'PowerShell\Modules\ZeroTrustAssessment'
@@ -1932,9 +1916,7 @@ function Write-AssessmentInstallPlan {
         The plan from Get-AssessmentInstallPlan.
     #>
     param([object] $Plan)
-    if ($Plan.Folders.Count -eq 0) { Write-Info 'Modules:           none to remove' }
-    elseif ($Plan.Folders.Count -gt 8) { Write-Info "Modules:           $($Plan.Folders.Count) module folders that setup installed" }
-    else { foreach ($folder in $Plan.Folders) { Write-Info "Modules:           $folder" } }
+    if ($Plan.Folders.Count -eq 0) { Write-Info 'Modules:           none to remove' } elseif ($Plan.Folders.Count -gt 8) { Write-Info "Modules:           $($Plan.Folders.Count) module folders that setup installed" } else { foreach ($folder in $Plan.Folders) { Write-Info "Modules:           $folder" } }
     if ($Plan.VisualCpp) { Write-Info 'Programs:          the Visual C++ Redistributable, which setup installed' }
     if ($Plan.PowerShell7) { Write-Info 'Programs:          PowerShell 7, which setup installed' }
     if (-not $Plan.FromRecord) {
@@ -1960,12 +1942,9 @@ function Invoke-ElevatedUninstall {
     if ($Entry.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}$' -and $uninstallString -match 'msiexec') {
         $file = 'msiexec.exe'
         $arguments = "/x $($Entry.PSChildName) /qn /norestart"
-    }
-    else {
+    } else {
         $commandLine = if ($Entry.PSObject.Properties['QuietUninstallString'] -and $Entry.QuietUninstallString) { $Entry.QuietUninstallString } else { "$uninstallString /quiet /norestart" }
-        if ($commandLine -match '^\s*"([^"]+)"\s*(.*)$') { $file = $Matches[1]; $arguments = $Matches[2] }
-        elseif ($commandLine -match '^\s*(\S+)\s*(.*)$') { $file = $Matches[1]; $arguments = $Matches[2] }
-        else { Write-Warning "Couldn't read the uninstall command for $Description."; return $false }
+        if ($commandLine -match '^\s*"([^"]+)"\s*(.*)$') { $file = $Matches[1]; $arguments = $Matches[2] } elseif ($commandLine -match '^\s*(\S+)\s*(.*)$') { $file = $Matches[1]; $arguments = $Matches[2] } else { Write-Warning "Couldn't read the uninstall command for $Description."; return $false }
     }
     Write-Info "Uninstalling $Description. Windows will ask you to approve it."
     $process = Start-Process -FilePath $file -ArgumentList $arguments -Verb RunAs -Wait -PassThru
@@ -1995,7 +1974,9 @@ function Remove-AssessmentInstall {
     .PARAMETER ScriptPath
         This script's path, for the message about finishing later.
     #>
+    [CmdletBinding(SupportsShouldProcess)]
     param([object] $Plan, [string] $OutputPath, [string] $ScriptPath)
+    if (-not $PSCmdlet.ShouldProcess('This computer', 'Remove what setup installed')) { return }
     $pending = $false
     foreach ($folder in $Plan.Folders) {
         try {
@@ -2005,8 +1986,7 @@ function Remove-AssessmentInstall {
             if ((Test-RemovablePath -Path $parent) -and (Test-Path -LiteralPath $parent) -and -not (Get-ChildItem -LiteralPath $parent -Force)) {
                 Remove-Item -LiteralPath $parent -Force -ErrorAction SilentlyContinue
             }
-        }
-        catch {
+        } catch {
             Write-Warning "Couldn't delete $folder, probably because a PowerShell window is using it: $($_.Exception.Message)"
             $pending = $true
         }
@@ -2021,8 +2001,7 @@ function Remove-AssessmentInstall {
             Write-Info 'Close every PowerShell 7 window, open Windows PowerShell and run:'
             Write-Line -Text ("      powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File '{0}' -Remove" -f $ScriptPath) -Colour 'White'
             $pending = $true
-        }
-        elseif (-not (Invoke-ElevatedUninstall -Entry (Get-PowerShell7UninstallEntry) -Description 'PowerShell 7')) { $pending = $true }
+        } elseif (-not (Invoke-ElevatedUninstall -Entry (Get-PowerShell7UninstallEntry) -Description 'PowerShell 7')) { $pending = $true }
     }
     if ($pending) {
         Write-Warning 'Some items are still installed. Close other PowerShell windows and run -Remove again to finish.'
@@ -2054,8 +2033,7 @@ function Invoke-RemovalController {
     param([System.Collections.IDictionary] $BoundParameter, [string] $OutputPath, [bool] $Force)
     $pwshPath = if ($PSVersionTable.PSEdition -eq 'Core' -and $PSVersionTable.PSVersion -ge $script:MinimumPowerShell) {
         (Get-Process -Id $PID).Path
-    }
-    else {
+    } else {
         Get-PowerShell7Path -Minimum $script:MinimumPowerShell
     }
 
@@ -2065,8 +2043,7 @@ function Invoke-RemovalController {
         if ($code -eq 10) { return 0 }
         if ($code -ne 0) { return $code }
         $plan = Get-AssessmentInstallPlan -OutputPath $OutputPath
-    }
-    else {
+    } else {
         Write-Warning "PowerShell $($script:MinimumPowerShell) isn't installed, so the tenant can't be cleaned up from here. Only this machine is checked."
         $plan = Get-AssessmentInstallPlan -OutputPath $OutputPath
         if ($plan.Folders.Count -eq 0 -and -not $plan.VisualCpp -and -not $plan.PowerShell7) {
@@ -2145,8 +2122,7 @@ function Get-AssessmentAzureRoleAssignment {
     foreach ($scope in $scopes) {
         try {
             $list = Invoke-Arm -Method GET -Path ('{0}/providers/Microsoft.Authorization/roleAssignments?$filter={1}&api-version=2022-04-01' -f $scope, $filter)
-        }
-        catch {
+        } catch {
             Write-Verbose "Couldn't list role assignments at ${scope}: $($_.Exception.Message)"
             continue
         }
@@ -2249,8 +2225,7 @@ function Remove-AssessmentCertificate {
         try {
             Remove-Item -Path $path -DeleteKey -ErrorAction Stop
             Write-Ok "Deleted certificate $($certificate.Thumbprint) and its private key."
-        }
-        catch {
+        } catch {
             <# Fall back to removing the certificate alone if the key can't be deleted with it. #>
             Remove-Item -Path $path -ErrorAction Stop
             Write-Warning "Deleted certificate $($certificate.Thumbprint), but couldn't delete its private key: $($_.Exception.Message)"
@@ -2314,8 +2289,7 @@ function Invoke-AssessmentRemoval {
     $infoPath = Join-Path -Path $OutputPath -ChildPath 'connection-info.json'
     if (Test-Path -LiteralPath $infoPath) {
         $info = Get-Content -LiteralPath $infoPath -Raw | ConvertFrom-Json -AsHashtable
-        if ($info['TenantId'] -eq $TenantId) { $knownScopes = @($info['AzureScopes']) }
-        else {
+        if ($info['TenantId'] -eq $TenantId) { $knownScopes = @($info['AzureScopes']) } else {
             Write-Warning "connection-info.json is for tenant $($info['TenantId']), so it isn't used."
             $info = $null
         }
@@ -2358,14 +2332,12 @@ function Invoke-AssessmentRemoval {
     $machineItems = $machine.Folders.Count -gt 0 -or $machine.VisualCpp -or $machine.PowerShell7
 
     Write-Step 'Plan'
-    Write-Info ("App registration:  {0}" -f $(if ($app) { "$DisplayName (client ID $($app.appId)), with its service principal" } else { 'not found in this tenant' }))
-    Write-Info ("Entra roles:       {0}" -f $(if ($directoryRoles.Count) { ($directoryRoles | ForEach-Object { $_.Role }) -join ', ' } else { 'none' }))
-    if ($azureRoles.Count -eq 0) { Write-Info 'Azure roles:       none found' }
-    elseif ($azureRoles.Count -gt 6) { Write-Info "Azure roles:       $($azureRoles.Count) role assignments" }
-    else { foreach ($item in $azureRoles) { Write-Info ("Azure roles:       {0} at {1}" -f $item.Role, $item.Scope) } }
-    Write-Info ("Certificates:      {0}" -f $(if ($certificates.Count) { ($certificates | ForEach-Object { $_.Thumbprint }) -join ', ' } else { 'none on this machine' }))
-    if ($savedSignIns.Count) { Write-Info ("Saved sign-ins:    {0} Azure sign-in(s) for the app on this machine" -f $savedSignIns.Count) }
-    Write-Info ("Files:             {0}" -f $(if ($files.Count) { ($files | ForEach-Object { Join-Path -Path $OutputPath -ChildPath $_ }) -join ', ' } else { 'none' }))
+    Write-Info ('App registration:  {0}' -f $(if ($app) { "$DisplayName (client ID $($app.appId)), with its service principal" } else { 'not found in this tenant' }))
+    Write-Info ('Entra roles:       {0}' -f $(if ($directoryRoles.Count) { ($directoryRoles | ForEach-Object { $_.Role }) -join ', ' } else { 'none' }))
+    if ($azureRoles.Count -eq 0) { Write-Info 'Azure roles:       none found' } elseif ($azureRoles.Count -gt 6) { Write-Info "Azure roles:       $($azureRoles.Count) role assignments" } else { foreach ($item in $azureRoles) { Write-Info ('Azure roles:       {0} at {1}' -f $item.Role, $item.Scope) } }
+    Write-Info ('Certificates:      {0}' -f $(if ($certificates.Count) { ($certificates | ForEach-Object { $_.Thumbprint }) -join ', ' } else { 'none on this machine' }))
+    if ($savedSignIns.Count) { Write-Info ('Saved sign-ins:    {0} Azure sign-in(s) for the app on this machine' -f $savedSignIns.Count) }
+    Write-Info ('Files:             {0}' -f $(if ($files.Count) { ($files | ForEach-Object { Join-Path -Path $OutputPath -ChildPath $_ }) -join ', ' } else { 'none' }))
     Write-AssessmentInstallPlan -Plan $machine
     Write-Info 'Reports are kept. Delete them yourself when the agreed retention period ends.'
     if ($app) { Write-Info "Azure role assignments on subscriptions you can't see aren't found. Check them in the Azure portal." }
@@ -2386,7 +2358,7 @@ function Invoke-AssessmentRemoval {
     Remove-AssessmentCertificate -Certificate $certificates
     foreach ($context in $savedSignIns) {
         Remove-AzContext -InputObject $context -Scope CurrentUser -Force -ErrorAction SilentlyContinue
-        Write-Ok "Removed a saved Azure sign-in for the app."
+        Write-Ok 'Removed a saved Azure sign-in for the app.'
     }
     Remove-AssessmentOutput -Path $OutputPath
 
@@ -2429,8 +2401,7 @@ function Test-Setup {
     $sp = Invoke-Graph -Method GET -Uri ('v1.0/servicePrincipals/{0}?$select=passwordCredentials,keyCredentials' -f $App.ServicePrincipalId)
     if (@($sp.passwordCredentials | Where-Object { $_ }).Count -eq 0 -and @($sp.keyCredentials | Where-Object { $_ }).Count -eq 0) {
         Write-Ok 'No credentials on the service principal itself.'
-    }
-    else { Write-Warning 'The service principal has its own credentials. Remove them in Enterprise applications.'; $problems++ }
+    } else { Write-Warning 'The service principal has its own credentials. Remove them in Enterprise applications.'; $problems++ }
 
     $onApp = @(Get-AppCertificate -ApplicationObjectId $App.ObjectId | Where-Object { $_.Thumbprint -eq $Certificate.Thumbprint })
     $daysLeft = [int][math]::Floor(($Certificate.NotAfter - (Get-Date)).TotalDays)
@@ -2518,62 +2489,109 @@ function Save-Output {
 
     $Info | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path -Path $Path -ChildPath 'connection-info.json') -Encoding utf8
 
-    $serviceList = ($Info.ZtaServices | ForEach-Object { "'$_'" }) -join ', '
-    $zta = @"
-#Requires -Version 7.6
-<#
-    Runs the Zero Trust Assessment as the '$($Info.DisplayName)' service principal.
-    Created by Install-Assessment.ps1 $($Info.ScriptVersion) on $($Info.CreatedUtc). Contains no secrets.
-    Run it in a new PowerShell 7 window, as $($Info.WindowsAccount).
+    <#
+        Each Start script is written below as ordinary PowerShell inside a script block, so it reads and
+        highlights like the rest of this file. ConvertFrom-ScriptTemplate turns it into text, removes the
+        indentation and fills in the __NAME__ placeholders. The script blocks themselves never run here.
+    #>
+    $values = @{
+        DISPLAY_NAME    = $Info.DisplayName
+        SCRIPT_VERSION  = $Info.ScriptVersion
+        CREATED_UTC     = $Info.CreatedUtc
+        WINDOWS_ACCOUNT = $Info.WindowsAccount
+        CLIENT_ID       = $Info.ClientId
+        TENANT_ID       = $Info.TenantId
+        THUMBPRINT      = $Info.CertificateThumbprint
+        SERVICES        = ($Info.ZtaServices | ForEach-Object { "'$_'" }) -join ', '
+    }
 
-    Each run writes to a new dated folder under Reports, because Invoke-ZtAssessment clears a folder that
-    isn't empty. Add any Invoke-ZtAssessment options after the script name, for example:
-        & '.\Start-ZTA.ps1' -Days 7 -DisableTelemetry
-#>
-`$ErrorActionPreference = 'Stop'
-`$reportPath = Join-Path -Path `$PSScriptRoot -ChildPath ('Reports\ZTA-{0}' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss'))
-`$null = New-Item -Path `$reportPath -ItemType Directory -Force
-Import-Module ZeroTrustAssessment
-<# Keep the Azure sign-in in this window only, so no Azure token is saved to disk. #>
-`$null = Disable-AzContextAutosave -Scope Process
-try {
-    Connect-ZtAssessment -ClientId '$($Info.ClientId)' -TenantId '$($Info.TenantId)' -Certificate '$($Info.CertificateThumbprint)' -Service $serviceList
-    Invoke-ZtAssessment -Path `$reportPath @args
-}
-finally {
-    <# Sign out and clear the cached session state as soon as the run ends. #>
-    Disconnect-ZtAssessment -IncludeCleanup
-}
-"@
-    $ari = @"
-#Requires -Version 7.0
-<#
-    Runs Azure Resource Inventory as the '$($Info.DisplayName)' service principal.
-    Created by Install-Assessment.ps1 $($Info.ScriptVersion) on $($Info.CreatedUtc). Contains no secrets.
-    Run it in a new PowerShell 7 window (not the one used for ZTA), as $($Info.WindowsAccount).
+    $zta = {
+        <#
+            Runs the Zero Trust Assessment as the '__DISPLAY_NAME__' service principal.
+            Created by Install-Assessment.ps1 __SCRIPT_VERSION__ on __CREATED_UTC__. Contains no secrets.
+            Run it in a new PowerShell 7 window, as __WINDOWS_ACCOUNT__.
 
-    Each run writes to a new dated folder under Reports. Add any Invoke-ARI options after the script name,
-    for example:
-        & '.\Start-ARI.ps1' -IncludeTags
-#>
-`$ErrorActionPreference = 'Stop'
-`$reportPath = Join-Path -Path `$PSScriptRoot -ChildPath ('Reports\ARI-{0}' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss'))
-`$null = New-Item -Path `$reportPath -ItemType Directory -Force
-Import-Module Az.Accounts
-<# Keep the sign-in in this window only, so no Azure token is saved to disk. #>
-`$null = Disable-AzContextAutosave -Scope Process
-try {
-    `$null = Connect-AzAccount -ServicePrincipal -Tenant '$($Info.TenantId)' -ApplicationId '$($Info.ClientId)' -CertificateThumbprint '$($Info.CertificateThumbprint)'
-    Import-Module AzureResourceInventory
-    <# ARI reuses the sign-in above, so no secret or certificate file is needed. #>
-    Invoke-ARI -TenantID '$($Info.TenantId)' -SecurityCenter -ReportDir `$reportPath @args
+            Each run writes to a new dated folder under Reports, because Invoke-ZtAssessment clears a folder that
+            isn't empty. Add any Invoke-ZtAssessment options after the script name, for example:
+                & '.\Start-ZTA.ps1' -Days 7 -DisableTelemetry
+        #>
+        $ErrorActionPreference = 'Stop'
+        $reportPath = Join-Path -Path $PSScriptRoot -ChildPath ('Reports\ZTA-{0}' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss'))
+        $null = New-Item -Path $reportPath -ItemType Directory -Force
+        Import-Module ZeroTrustAssessment
+        <# Keep the Azure sign-in in this window only, so no Azure token is saved to disk. #>
+        $null = Disable-AzContextAutosave -Scope Process
+        try {
+            Connect-ZtAssessment -ClientId '__CLIENT_ID__' -TenantId '__TENANT_ID__' -Certificate '__THUMBPRINT__' -Service __SERVICES__
+            Invoke-ZtAssessment -Path $reportPath @args
+        } finally {
+            <# Sign out and clear the cached session state as soon as the run ends. #>
+            Disconnect-ZtAssessment -IncludeCleanup
+        }
+    }
+
+    $ari = {
+        <#
+            Runs Azure Resource Inventory as the '__DISPLAY_NAME__' service principal.
+            Created by Install-Assessment.ps1 __SCRIPT_VERSION__ on __CREATED_UTC__. Contains no secrets.
+            Run it in a new PowerShell 7 window (not the one used for ZTA), as __WINDOWS_ACCOUNT__.
+
+            Each run writes to a new dated folder under Reports. Add any Invoke-ARI options after the script name,
+            for example:
+                & '.\Start-ARI.ps1' -IncludeTags
+        #>
+        $ErrorActionPreference = 'Stop'
+        $reportPath = Join-Path -Path $PSScriptRoot -ChildPath ('Reports\ARI-{0}' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss'))
+        $null = New-Item -Path $reportPath -ItemType Directory -Force
+        Import-Module Az.Accounts
+        <# Keep the sign-in in this window only, so no Azure token is saved to disk. #>
+        $null = Disable-AzContextAutosave -Scope Process
+        try {
+            $null = Connect-AzAccount -ServicePrincipal -Tenant '__TENANT_ID__' -ApplicationId '__CLIENT_ID__' -CertificateThumbprint '__THUMBPRINT__'
+            Import-Module AzureResourceInventory
+            <# ARI reuses the sign-in above, so no secret or certificate file is needed. #>
+            Invoke-ARI -TenantID '__TENANT_ID__' -SecurityCenter -ReportDir $reportPath @args
+        } finally {
+            $null = Disconnect-AzAccount -Scope Process -ErrorAction SilentlyContinue
+        }
+    }
+
+    $startZta = ConvertFrom-ScriptTemplate -Template $zta -RequiresVersion '7.6' -Value $values
+    $startAri = ConvertFrom-ScriptTemplate -Template $ari -RequiresVersion '7.0' -Value $values
+    Set-Content -Path (Join-Path -Path $Path -ChildPath 'Start-ZTA.ps1') -Value $startZta -Encoding utf8
+    Set-Content -Path (Join-Path -Path $Path -ChildPath 'Start-ARI.ps1') -Value $startAri -Encoding utf8
 }
-finally {
-    `$null = Disconnect-AzAccount -Scope Process -ErrorAction SilentlyContinue
-}
-"@
-    Set-Content -Path (Join-Path -Path $Path -ChildPath 'Start-ZTA.ps1') -Value $zta -Encoding utf8
-    Set-Content -Path (Join-Path -Path $Path -ChildPath 'Start-ARI.ps1') -Value $ari -Encoding utf8
+
+function ConvertFrom-ScriptTemplate {
+    <#
+    .SYNOPSIS
+        Turns a script block into the text of a standalone script.
+    .DESCRIPTION
+        Takes the script block's source text, drops the blank lines at each end, removes the indentation the
+        lines share, adds a #Requires line and replaces each __NAME__ placeholder with its value. The values are
+        IDs, a thumbprint, names and dates, none of which can contain a placeholder of their own.
+    .PARAMETER Template
+        The script block holding the script's code.
+    .PARAMETER RequiresVersion
+        The PowerShell version for the #Requires line.
+    .PARAMETER Value
+        The placeholder values, keyed by NAME without the underscores.
+    .OUTPUTS
+        System.String
+    #>
+    [OutputType([string])]
+    param([scriptblock] $Template, [string] $RequiresVersion, [hashtable] $Value)
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $lines.AddRange([string[]] ($Template.ToString() -split '\r?\n'))
+    while ($lines.Count -gt 0 -and -not $lines[0].Trim()) { $lines.RemoveAt(0) }
+    while ($lines.Count -gt 0 -and -not $lines[$lines.Count - 1].Trim()) { $lines.RemoveAt($lines.Count - 1) }
+    $indent = ($lines | Where-Object { $_.Trim() } | ForEach-Object { $_.Length - $_.TrimStart().Length } | Measure-Object -Minimum).Minimum
+    $body = foreach ($line in $lines) {
+        if ($line.Length -ge $indent) { $line.Substring($indent) } else { $line.TrimStart() }
+    }
+    $text = (@("#Requires -Version $RequiresVersion") + @($body)) -join [Environment]::NewLine
+    foreach ($key in $Value.Keys) { $text = $text.Replace("__$($key)__", [string] $Value[$key]) }
+    return $text + [Environment]::NewLine
 }
 
 #endregion
@@ -2663,9 +2681,9 @@ try {
             -Remove takes them too. For a module that was already installed, only the new version is recorded.
         #>
         $added = @(Get-ModuleVersionFolder | Where-Object { $foldersBefore -notcontains $_ } | ForEach-Object {
-            $moduleFolder = Split-Path -Path $_ -Parent
-            if ($moduleFoldersBefore -contains $moduleFolder) { $_ } else { $moduleFolder }
-        } | Select-Object -Unique)
+                $moduleFolder = Split-Path -Path $_ -Parent
+                if ($moduleFoldersBefore -contains $moduleFolder) { $_ } else { $moduleFolder }
+            } | Select-Object -Unique)
         if (-not $cacheExisted -and $script:ZtModuleCache) {
             <# Setup created ZTA's module folder, so the whole folder is recorded instead of each version in it. #>
             $cachePrefix = $script:ZtModuleCache.TrimEnd('\') + '\'
@@ -2721,22 +2739,21 @@ try {
     $certificate = Find-ReusableCertificate -Subject $subject -RegisteredThumbprint $registered -NeedExportable $includeSpo
 
     Write-Step 'Plan'
-    Write-Info ("App registration:  {0} ({1})" -f $DisplayName, $(if ($existingApp) { 'update existing' } else { 'create new' }))
-    Write-Info ("Certificate:       {0}" -f $(if ($certificate) { "reuse $($certificate.Thumbprint), valid until $($certificate.NotAfter.ToString('d MMM yyyy'))" } else { "new, valid $CertificateValidityMonths months, key " + $(if ($includeSpo) { 'exportable' } else { 'not exportable' }) }))
+    Write-Info ('App registration:  {0} ({1})' -f $DisplayName, $(if ($existingApp) { 'update existing' } else { 'create new' }))
+    Write-Info ('Certificate:       {0}' -f $(if ($certificate) { "reuse $($certificate.Thumbprint), valid until $($certificate.NotAfter.ToString('d MMM yyyy'))" } else { "new, valid $CertificateValidityMonths months, key " + $(if ($includeSpo) { 'exportable' } else { 'not exportable' }) }))
     $plan.Resolved | Group-Object -Property ResourceName | ForEach-Object {
         $names = @($_.Group | ForEach-Object { $_.Permission })
         $shown = if ($names.Count -gt 3) { "$($names.Count) permissions" } else { $names -join ', ' }
-        Write-Info ("API permissions:   {0}: {1}" -f $_.Name, $shown)
+        Write-Info ('API permissions:   {0}: {1}' -f $_.Name, $shown)
     }
-    Write-Info ("Entra roles:       {0}" -f (($script:DirectoryRoles | ForEach-Object { $_.Name }) -join ', '))
-    Write-Info ("Azure roles:       {0}" -f (($script:AzureRoles | ForEach-Object { $_.Name }) -join ', '))
+    Write-Info ('Entra roles:       {0}' -f (($script:DirectoryRoles | ForEach-Object { $_.Name }) -join ', '))
+    Write-Info ('Azure roles:       {0}' -f (($script:AzureRoles | ForEach-Object { $_.Name }) -join ', '))
     if ($azureScopes.Count -gt 5) {
         Write-Info "                   on $($azureScopes.Count) subscriptions"
-    }
-    else {
+    } else {
         foreach ($scopeItem in $azureScopes) { Write-Info "                   at $scopeItem" }
     }
-    Write-Info ("Owners:            {0}" -f $(if ($Owner) { $Owner -join ', ' } else { 'leave as they are' }))
+    Write-Info ('Owners:            {0}' -f $(if ($Owner) { $Owner -join ', ' } else { 'leave as they are' }))
     if ($includeSpo) { Write-Warning 'SharePoint is included: Sites.FullControl.All is a broad permission and the key will be exportable.' }
 
     if (-not $Force) {
@@ -2750,8 +2767,7 @@ try {
     Write-Step 'Certificate'
     if ($certificate) {
         Write-Ok "Reusing certificate $($certificate.Thumbprint)."
-    }
-    else {
+    } else {
         $certificate = New-AssessmentCertificate -Subject $subject -ValidityMonths $CertificateValidityMonths -Exportable $includeSpo
         Write-Ok "Created certificate $($certificate.Thumbprint) in your user certificate store."
     }
@@ -2778,19 +2794,19 @@ try {
 
     Write-Step 'Saving'
     $info = @{
-        DisplayName            = $DisplayName
-        TenantId               = $TenantId
-        ClientId               = $app.AppId
-        ApplicationObjectId    = $app.ObjectId
-        ServicePrincipalId     = $app.ServicePrincipalId
-        CertificateThumbprint  = $certificate.Thumbprint
-        CertificateSubject     = $certificate.Subject
-        CertificateExpiresUtc  = $certificate.NotAfter.ToUniversalTime().ToString('o')
-        WindowsAccount         = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-        ZtaServices            = $ztaServices
-        AzureScopes            = $azureScopes
-        CreatedUtc             = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm') + ' UTC'
-        ScriptVersion          = $script:ScriptVersion
+        DisplayName           = $DisplayName
+        TenantId              = $TenantId
+        ClientId              = $app.AppId
+        ApplicationObjectId   = $app.ObjectId
+        ServicePrincipalId    = $app.ServicePrincipalId
+        CertificateThumbprint = $certificate.Thumbprint
+        CertificateSubject    = $certificate.Subject
+        CertificateExpiresUtc = $certificate.NotAfter.ToUniversalTime().ToString('o')
+        WindowsAccount        = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+        ZtaServices           = $ztaServices
+        AzureScopes           = $azureScopes
+        CreatedUtc            = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm') + ' UTC'
+        ScriptVersion         = $script:ScriptVersion
     }
     Save-Output -Path $OutputPath -Info $info
     Write-Ok "Saved connection-info.json, Start-ZTA.ps1 and Start-ARI.ps1 to $OutputPath"
@@ -2798,8 +2814,7 @@ try {
     Write-Line
     if ($problems -eq 0 -and $signedIn) {
         Write-Line -Text 'All done.' -Colour 'Green'
-    }
-    else {
+    } else {
         Write-Line -Text "Finished with $problems problem(s). Read the warnings above, fix them, then run this script again." -Colour 'Yellow'
     }
     Write-Line
@@ -2811,16 +2826,14 @@ try {
     Write-Line -Text "  Each run saves its report to a new dated folder in $(Join-Path -Path $OutputPath -ChildPath 'Reports')."
     Write-Line -Text "  The certificate expires on $($certificate.NotAfter.ToString('d MMMM yyyy')). Run this script again in the last 30 days to renew it."
     Write-Line
-}
-catch {
+} catch {
     <# Show a short message for the person running the script. The full error record is in -Verbose output. #>
     Write-Line
     Write-Line -Text "Setup stopped: $($_.Exception.Message)" -Colour 'Red'
     Write-Line -Text 'You can fix the problem and run the script again. It picks up where it left off.' -Colour 'Red'
     Write-Verbose ($_ | Out-String)
     exit 1
-}
-finally {
+} finally {
     <# Always sign out, even after an error, so no admin session is left open. #>
     Disconnect-AdminSession
 }
