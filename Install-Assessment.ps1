@@ -1,3 +1,22 @@
+<#PSScriptInfo
+.VERSION 1.0.0
+.GUID 46feb1ab-ee3c-45a4-847c-0f6f3d85bfb7
+.AUTHOR noodlemctwoodle
+.COMPANYNAME
+.COPYRIGHT
+.TAGS ZeroTrustAssessment AzureResourceInventory ServicePrincipal Entra Azure Security
+.LICENSEURI
+.PROJECTURI https://github.com/noodlemctwoodle/TenantAssesment
+.ICONURI
+.EXTERNALMODULEDEPENDENCIES
+.REQUIREDSCRIPTS
+.EXTERNALSCRIPTDEPENDENCIES
+.RELEASENOTES
+    1.0.0  First release. Sets up one certificate-only service principal for ZTA and ARI, installs the modules
+           and the versions ZTA pins, writes Start-ZTA.ps1 and Start-ARI.ps1, and removes everything it created
+           and installed with -Remove.
+#>
+
 #Requires -Version 5.1
 <#
 .SYNOPSIS
@@ -120,6 +139,10 @@
     It exits with code 1 if a step fails, and 10 if -Remove stopped without removing anything.
 
 .NOTES
+    Version
+      The version and release notes are in the PSScriptInfo block at the top of this file. The script shows
+      its version when it starts, and saves it in connection-info.json, install-record.json and the Start scripts.
+
     Requirements
       - Windows with Windows PowerShell 5.1 or later to start the script. The script installs PowerShell 7.6
         or later if it's missing, which needs administrator approval on this machine.
@@ -188,6 +211,11 @@ $ProgressPreference = 'SilentlyContinue'
     $PSScriptRoot empty while it works out parameter defaults.
 #>
 if (-not $OutputPath) { $OutputPath = Join-Path -Path $PSScriptRoot -ChildPath 'output' }
+
+<# The version is read from the PSScriptInfo block at the top of this file, so it's only ever set in one place. #>
+$script:ScriptVersion = 'unknown'
+$versionLine = Select-String -LiteralPath $PSCommandPath -Pattern '^\.VERSION\s+(\S+)' -List -ErrorAction SilentlyContinue
+if ($versionLine) { $script:ScriptVersion = $versionLine.Matches[0].Groups[1].Value }
 <# Show progress messages unless the caller chose otherwise with -InformationAction. #>
 if (-not $PSBoundParameters.ContainsKey('InformationAction')) { $InformationPreference = 'Continue' }
 
@@ -1817,6 +1845,7 @@ function Save-InstallRecord {
     }
     $record = [ordered]@{
         Note        = 'Written by Install-Assessment.ps1. Lists only what setup installed, so -Remove can uninstall exactly that.'
+        ScriptVersion = $script:ScriptVersion
         PowerShell7 = [bool] ($PowerShell7 -or ($current -and $current.PowerShell7))
         VisualCpp   = [bool] ($VisualCpp -or ($current -and $current.VisualCpp))
         Folders     = $folders.ToArray()
@@ -2502,7 +2531,7 @@ function Save-Output {
 #Requires -Version 7.6
 <#
     Runs the Zero Trust Assessment as the '$($Info.DisplayName)' service principal.
-    Created by Install-Assessment.ps1 on $($Info.CreatedUtc). Contains no secrets.
+    Created by Install-Assessment.ps1 $($Info.ScriptVersion) on $($Info.CreatedUtc). Contains no secrets.
     Run it in a new PowerShell 7 window, as $($Info.WindowsAccount).
 
     Each run writes to a new dated folder under Reports, because Invoke-ZtAssessment clears a folder that
@@ -2528,7 +2557,7 @@ finally {
 #Requires -Version 7.0
 <#
     Runs Azure Resource Inventory as the '$($Info.DisplayName)' service principal.
-    Created by Install-Assessment.ps1 on $($Info.CreatedUtc). Contains no secrets.
+    Created by Install-Assessment.ps1 $($Info.ScriptVersion) on $($Info.CreatedUtc). Contains no secrets.
     Run it in a new PowerShell 7 window (not the one used for ZTA), as $($Info.WindowsAccount).
 
     Each run writes to a new dated folder under Reports. Add any Invoke-ARI options after the script name,
@@ -2572,7 +2601,7 @@ finally {
 $script:ExitCode = 0
 try {
     Write-Line
-    Write-Line -Text 'Zero Trust Assessment and Azure Resource Inventory: service principal setup' -Colour 'White'
+    Write-Line -Text "Zero Trust Assessment and Azure Resource Inventory: service principal setup, version $($script:ScriptVersion)" -Colour 'White'
     Write-Line -Text 'Nothing in your tenant changes until you confirm the plan.' -Colour 'BrightBlack'
 
     <#
@@ -2769,6 +2798,7 @@ try {
         ZtaServices            = $ztaServices
         AzureScopes            = $azureScopes
         CreatedUtc             = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm') + ' UTC'
+        ScriptVersion          = $script:ScriptVersion
     }
     Save-Output -Path $OutputPath -Info $info
     Write-Ok "Saved connection-info.json, Start-ZTA.ps1 and Start-ARI.ps1 to $OutputPath"

@@ -13,7 +13,8 @@ Nov 30, 2026
 - [Step 5: Clean up](#step-5-clean-up)
 - [Data security](#data-security)
 - [Troubleshooting](#troubleshooting)
-- [Advanced: install, connect and run by hand](#advanced-install-connect-and-run-by-hand)
+- [Advanced (optional): install, connect and run by hand](#advanced-optional-install-connect-and-run-by-hand)
+  - [Prepare the machine by hand](#prepare-the-machine-by-hand)
   - [Install the modules by hand](#install-the-modules-by-hand)
   - [Connect to the tenant](#connect-to-the-tenant)
   - [Run the assessment and the inventory](#run-the-assessment-and-the-inventory)
@@ -57,11 +58,11 @@ To see whether PowerShell 7 is already installed, open a new terminal and run th
 pwsh -NoProfile -Command '$PSVersionTable.PSVersion'
 ```
 
-Next, run the [setup script in Step 2](#step-2-set-up-the-service-principal). To sign in as a named admin, use the [Advanced section](#advanced-install-connect-and-run-by-hand) near the end instead.
+Next, run the [setup script in Step 2](#step-2-set-up-the-service-principal). To sign in as a named admin, use the [Advanced section](#advanced-optional-install-connect-and-run-by-hand) near the end instead.
 
 ## Step 2: Set up the service principal
 
-`Install-Assessment.ps1` does the setup for you. It installs the modules with their pinned dependencies, creates one certificate-only service principal that runs both this assessment and Azure Resource Inventory (ARI), and writes a script to run each tool. To sign in as a named admin instead, use the [Advanced section](#advanced-install-connect-and-run-by-hand) near the end.
+`Install-Assessment.ps1` does the setup for you. It installs the modules with their pinned dependencies, creates one certificate-only service principal that runs both this assessment and Azure Resource Inventory (ARI), and writes a script to run each tool. To sign in as a named admin instead, use the [Advanced section](#advanced-optional-install-connect-and-run-by-hand) near the end.
 
 The script shows you the plan before it changes anything in the tenant. At the end it checks the result and tests a sign-in with the certificate. It's safe to run again, because a rerun only adds what's missing.
 
@@ -309,9 +310,13 @@ If the feed genuinely needs a sign-in, install the Azure Artifacts credential pr
 
 For ARI, run `Invoke-ARI` again with `-Debug` to see what it's collecting and where it stops.
 
-## Advanced: install, connect and run by hand
+---
 
-You don't need this section if you ran the setup script in Step 2. Use it to sign in as a named admin instead of the service principal, or to check or repair what the script installed.
+## Advanced (optional): install, connect and run by hand
+
+> **Skip this whole section if you used the setup script.** Steps 2 and 3 have already done everything in it, and Step 5 removes it again. Use it only to sign in as a named admin instead of the service principal, or to check or repair what the script installed.
+
+### Prepare the machine by hand
 
 First install PowerShell 7.6 or later and the Visual C++ Redistributable, in an elevated terminal:
 
@@ -325,8 +330,6 @@ The Visual C++ Redistributable is needed for the DuckDB database that the module
 Work in a clean session from here on. A command that starts with `pwsh -NoProfile` runs in its own clean session; for the other commands, start one first with `pwsh -NoProfile`. A clean session stops your profile loading other versions of the Graph, Az or Exchange modules first, which would stop the pinned versions loading.
 
 ### Install the modules by hand
-
-Skip this if you ran `Install-Assessment.ps1`, which installs everything below. Use it if you sign in interactively, or to check or repair the modules.
 
 Bring PSResourceGet up to date first. Pointing it at PSGallery explicitly avoids problems with any private feeds you have registered (see [Troubleshooting](#troubleshooting)).
 
@@ -509,6 +512,8 @@ Add any of these options to `Invoke-ARI`, or after the script name when you run 
 | `-SkipDiagram` | Don't draw the network diagram. Helps if diagram generation fails or the run is slow. |
 | `-Lite` | Build a lighter workbook without charts. |
 | `-NoAutoUpdate` | Don't update ARI from the PowerShell Gallery at the start of the run. |
+
+---
 
 ## Permissions reference
 
