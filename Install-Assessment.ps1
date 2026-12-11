@@ -120,7 +120,7 @@
     It exits with code 1 if a step fails, and 10 if -Remove stopped without removing anything.
 
 .NOTES
-    Version     1.0.0
+    Version     1.0.1
     Author      Toby G
     Project     https://github.com/noodlemctwoodle/TenantAssesment
 
@@ -649,8 +649,11 @@ function Install-GalleryModule {
     .PARAMETER Path
         Save the module into this folder with Save-PSResource, instead of installing it for PowerShell 7 with
         Install-PSResource. Used for ZTA's module folder.
+    .PARAMETER Reinstall
+        Install over a copy that PSResourceGet already lists. Without it, Install-PSResource skips a module it
+        thinks is installed, even when PowerShell can't load that copy.
     #>
-    param([string] $Name, [string] $Version, [string] $Path)
+    param([string] $Name, [string] $Version, [string] $Path, [switch] $Reinstall)
     $install = @{
         Name            = $Name
         Repository      = 'PSGallery'
@@ -666,6 +669,7 @@ function Install-GalleryModule {
         $install.IncludeXml = $true
     } else {
         $install.Scope = 'CurrentUser'
+        if ($Reinstall) { $install.Reinstall = $true }
     }
     $label = if ($Version) { "$Name $Version" } else { $Name }
     for ($attempt = 1; $attempt -le 3; $attempt++) {
@@ -683,6 +687,64 @@ function Install-GalleryModule {
     }
 }
 
+function Add-ModuleSearchPath {
+    <#
+    .SYNOPSIS
+        Adds a folder to the end of this session's module search path, unless it's already there.
+    .DESCRIPTION
+        The folder goes last, so it can't override a module version that PowerShell already finds elsewhere.
+        Child processes started from this session inherit the change. Nothing is saved for later sessions.
+    .PARAMETER Path
+        A folder that holds module folders, such as ...\Documents\PowerShell\Modules.
+    .OUTPUTS
+        System.Boolean. $true if the folder was added, $false if it was already there or doesn't exist.
+    #>
+    [OutputType([bool])]
+    param([string] $Path)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Container)) { return $false }
+    $separators = [char[]] @('\', '/')
+    $full = [System.IO.Path]::GetFullPath($Path).TrimEnd($separators)
+    $paths = @($env:PSModulePath -split [System.IO.Path]::PathSeparator | Where-Object { $_ })
+    foreach ($entry in $paths) {
+        if ($entry.TrimEnd($separators).Equals($full, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+    }
+    $env:PSModulePath = (@($paths) + $full) -join [System.IO.Path]::PathSeparator
+    return $true
+}
+
+function Find-InstalledModule {
+    <#
+    .SYNOPSIS
+        Finds the newest copy of a module that PowerShell can load, including one outside the module path.
+    .DESCRIPTION
+        Get-Module -ListAvailable only searches the folders in $env:PSModulePath. Install-PSResource checks its own
+        CurrentUser folder instead. If the module is in that folder but the folder isn't on the module path (for
+        example because PSModulePath is set in the user's environment variables or in powershell.config.json),
+        Install-PSResource reports it as already installed and does nothing, and Get-Module still can't find it.
+        So when Get-Module comes back empty, PSResourceGet is asked where the module is, and that folder is added
+        to this session's module path. The folder is also kept in $script:AddedModulePaths, so the Start scripts
+        add it too.
+    .PARAMETER Name
+        The module name.
+    .OUTPUTS
+        System.Management.Automation.PSModuleInfo, or nothing if PowerShell can't find or read the module.
+    #>
+    param([string] $Name)
+    $found = Get-Module -Name $Name -ListAvailable | Sort-Object -Property Version -Descending | Select-Object -First 1
+    if ($found) { return $found }
+    foreach ($resource in @(Get-InstalledPSResource -Name $Name -ErrorAction SilentlyContinue)) {
+        <# InstalledLocation is either ...\Modules\<Name>\<Version> or ...\Modules, depending on the PSResourceGet version. #>
+        $folder = $resource.InstalledLocation
+        while ($folder -and (Split-Path -Path $folder -Leaf) -ne $Name) { $folder = Split-Path -Path $folder -Parent }
+        $root = if ($folder) { Split-Path -Path $folder -Parent } else { $resource.InstalledLocation }
+        if (Add-ModuleSearchPath -Path $root) {
+            $script:AddedModulePaths = @(@($script:AddedModulePaths) + $root)
+            Write-Warning "$Name is installed in $root, which isn't on PowerShell's module path. Setup and the Start scripts add that folder for their own session."
+        }
+    }
+    Get-Module -Name $Name -ListAvailable | Sort-Object -Property Version -Descending | Select-Object -First 1
+}
+
 function Install-RequiredModule {
     <#
     .SYNOPSIS
@@ -690,6 +752,8 @@ function Install-RequiredModule {
     .DESCRIPTION
         Modules that are already installed are left alone. The script doesn't update them, because ZTA manages
         its own pinned dependency versions and an unplanned update could break it.
+        A module that PSResourceGet lists but PowerShell can't load (left behind by an install that was cut
+        short, for example) is installed again over the top, because Install-PSResource would otherwise skip it.
         Installing for the current user means no administrator rights are needed on the machine.
     .PARAMETER Name
         The module names to check and install.
@@ -699,15 +763,26 @@ function Install-RequiredModule {
         throw 'Install-PSResource is missing. Update PowerShell 7 from https://aka.ms/powershell.'
     }
     foreach ($module in $Name) {
-        $found = Get-Module -Name $module -ListAvailable | Sort-Object -Property Version -Descending | Select-Object -First 1
+        $found = Find-InstalledModule -Name $module
         if ($found) {
             Write-Ok "$module $($found.Version) is already installed."
             continue
         }
-        Write-Info "Installing $module from the PowerShell Gallery (this can take a few minutes)..."
-        Install-GalleryModule -Name $module
-        $found = Get-Module -Name $module -ListAvailable | Sort-Object -Property Version -Descending | Select-Object -First 1
-        if (-not $found) { throw "Installing $module failed." }
+        $listed = @(Get-InstalledPSResource -Name $module -ErrorAction SilentlyContinue)
+        if ($listed.Count -gt 0) {
+            Write-Warning "$module is listed as installed in $($listed[0].InstalledLocation), but PowerShell can't load it. Installing it again."
+        } else {
+            Write-Info "Installing $module from the PowerShell Gallery (this can take a few minutes)..."
+        }
+        Install-GalleryModule -Name $module -Reinstall:($listed.Count -gt 0)
+        $found = Find-InstalledModule -Name $module
+        if (-not $found) {
+            $listed = @(Get-InstalledPSResource -Name $module -ErrorAction SilentlyContinue)
+            if ($listed.Count -gt 0) {
+                throw "PowerShell can't load $module from $($listed[0].InstalledLocation), even after installing it again. Delete that folder, then run this script again."
+            }
+            throw "Install-PSResource finished without an error, but neither PowerShell nor PSResourceGet can find $module. Run 'Install-PSResource -Name $module -Repository PSGallery -Scope CurrentUser -Verbose' to see what it does."
+        }
         Write-Ok "Installed $module $($found.Version)."
     }
 }
@@ -2503,6 +2578,7 @@ function Save-Output {
         TENANT_ID       = $Info.TenantId
         THUMBPRINT      = $Info.CertificateThumbprint
         SERVICES        = ($Info.ZtaServices | ForEach-Object { "'$_'" }) -join ', '
+        MODULE_PATHS    = (@($script:AddedModulePaths) | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" }) -join ', '
     }
 
     $zta = {
@@ -2518,6 +2594,12 @@ function Save-Output {
         $ErrorActionPreference = 'Stop'
         $reportPath = Join-Path -Path $PSScriptRoot -ChildPath ('Reports\ZTA-{0}' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss'))
         $null = New-Item -Path $reportPath -ItemType Directory -Force
+        <# Module folders that setup found outside PowerShell's module path. The list is usually empty. #>
+        foreach ($folder in @(__MODULE_PATHS__)) {
+            if (($env:PSModulePath -split [System.IO.Path]::PathSeparator) -notcontains $folder) {
+                $env:PSModulePath += [System.IO.Path]::PathSeparator + $folder
+            }
+        }
         Import-Module ZeroTrustAssessment
         <# Keep the Azure sign-in in this window only, so no Azure token is saved to disk. #>
         $null = Disable-AzContextAutosave -Scope Process
@@ -2543,6 +2625,12 @@ function Save-Output {
         $ErrorActionPreference = 'Stop'
         $reportPath = Join-Path -Path $PSScriptRoot -ChildPath ('Reports\ARI-{0}' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss'))
         $null = New-Item -Path $reportPath -ItemType Directory -Force
+        <# Module folders that setup found outside PowerShell's module path. The list is usually empty. #>
+        foreach ($folder in @(__MODULE_PATHS__)) {
+            if (($env:PSModulePath -split [System.IO.Path]::PathSeparator) -notcontains $folder) {
+                $env:PSModulePath += [System.IO.Path]::PathSeparator + $folder
+            }
+        }
         Import-Module Az.Accounts
         <# Keep the sign-in in this window only, so no Azure token is saved to disk. #>
         $null = Disable-AzContextAutosave -Scope Process
@@ -2569,7 +2657,7 @@ function ConvertFrom-ScriptTemplate {
     .DESCRIPTION
         Takes the script block's source text, drops the blank lines at each end, removes the indentation the
         lines share, adds a #Requires line and replaces each __NAME__ placeholder with its value. The values are
-        IDs, a thumbprint, names and dates, none of which can contain a placeholder of their own.
+        IDs, a thumbprint, names, dates and quoted folder paths, none of which can contain a placeholder of their own.
     .PARAMETER Template
         The script block holding the script's code.
     .PARAMETER RequiresVersion
@@ -2609,6 +2697,8 @@ function ConvertFrom-ScriptTemplate {
       6. Read everything back, test a sign-in as the app, and save the Start scripts.
 #>
 $script:ExitCode = 0
+<# Module folders that Find-InstalledModule added to the module path. Save-Output writes them into the Start scripts. #>
+$script:AddedModulePaths = @()
 try {
     Write-Line
     Write-Line -Text "Zero Trust Assessment and Azure Resource Inventory: service principal setup, version $($script:ScriptVersion)" -Colour 'White'
