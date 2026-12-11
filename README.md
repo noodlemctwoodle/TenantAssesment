@@ -192,7 +192,7 @@ When you read the workbook, a missing resource usually means the account can't r
 
 ### Encrypted copy of each run
 
-When a run works, `Start-ZTA.ps1` and `Start-ARI.ps1` pack its folder into a zip with the same name next to it, for example `Reports\ZTA-2026-12-11-105300.zip`. They print the zip's path and a new password for it at the end of the run.
+When a run works, `Start-ZTA.ps1` and `Start-ARI.ps1` pack its folder into a zip with the same name next to it, `Reports\ZTA-<date and time>.zip` or `Reports\ARI-<date and time>.zip`. At the end of the run they print the zip's path, a new password for it, and the command to open it with that path filled in.
 
 - The zip is encrypted with AES-256. The password is 24 random characters in six groups of four, about 139 bits, and the hyphens between the groups are part of it. Each run gets its own password.
 - The script shows the password once and doesn't save it. Copy it before you close the window, and send it by a different route from the zip, for example by phone. Never put it in the same email or chat.
@@ -203,25 +203,31 @@ When a run works, `Start-ZTA.ps1` and `Start-ARI.ps1` pack its folder into a zip
 
 The Start scripts encrypt the zip with PowerShell 7.7.1 itself, so no extra module is needed. If the zip step fails, for example because a file is still open, the warning says why, and the results are still in the folder.
 
-To open the zip in PowerShell 7.7.1 or later, which asks for the password without showing it:
+To open the zip in PowerShell 7.7.1 or later, paste the lines the Start script printed, or these, which first ask for the zip's full path. To get the path, right-click the zip in File Explorer and choose **Copy as path**. The password is asked for without showing it, and each zip's report goes into its own folder under `C:\AssessmentLauncher\extracted`:
 
 ```powershell
-$zip = 'C:\AssessmentLauncher\output\Reports\ZTA-2026-12-11-105300.zip'
+$zip = (Read-Host -Prompt 'Full path to the zip').Trim().Trim('"')
 $options = [System.IO.Compression.ZipExtractionOptions]::new()
 $options.Password = (Read-Host -Prompt 'Zip password' -MaskInput).ToCharArray()
 [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, 'C:\AssessmentLauncher\extracted', $options)
 ```
 
-Or with the `tar` command built into Windows, in any terminal. The folder after `-C` must already exist, and the password is visible on the command line while it runs:
+Or, on a PC without PowerShell 7.7.1, with the `tar` command built into Windows, from Windows PowerShell or PowerShell 7. It asks for the same two things. The password isn't shown or saved in your command history, but it's on tar's command line while tar runs:
 
 ```powershell
-tar -xf 'C:\AssessmentLauncher\output\Reports\ZTA-2026-12-11-105300.zip' --passphrase '<password>' -C 'C:\AssessmentLauncher\extracted'
+$zip = (Read-Host -Prompt 'Full path to the zip').Trim().Trim('"')
+$password = [System.Net.NetworkCredential]::new('', (Read-Host -Prompt 'Zip password' -AsSecureString)).Password
+New-Item -Path 'C:\AssessmentLauncher\extracted' -ItemType Directory -Force | Out-Null
+tar -xf $zip --passphrase $password -C 'C:\AssessmentLauncher\extracted'
+Remove-Variable -Name password
 ```
 
-To make the zip by hand, in PowerShell 7.7.1 or later:
+With a wrong password, the PowerShell 7.7.1 lines stop with "The password did not match", and tar shows "Incorrect passphrase" for each file. Either can leave empty files behind, so delete what they extracted before you try again. 7-Zip also opens the zip: right-click it and choose **7-Zip** > **Extract to**.
+
+To make the zip by hand, in PowerShell 7.7.1 or later. It asks for the report folder's full path and a password:
 
 ```powershell
-$folder = 'C:\AssessmentLauncher\output\Reports\ZTA-2026-12-11-105300'
+$folder = (Read-Host -Prompt 'Full path to the report folder').Trim().Trim('"').TrimEnd('\')
 $options = [System.IO.Compression.ZipFileCreationOptions]::new()
 $options.Password = (Read-Host -Prompt 'Password for the zip' -MaskInput).ToCharArray()
 $options.EncryptionMethod = [System.IO.Compression.ZipEncryptionMethod]::Aes256
@@ -248,7 +254,7 @@ If a PowerShell 7 window is still open, the script removes everything else and t
 
 Then:
 
-1. Delete the Reports folder (C:\\AssessmentLauncher\\output\\Reports) and any support packages when the agreed retention period ends (see [Data security](#data-security)).
+1. Delete the Reports folder (`C:\AssessmentLauncher\output\Reports`), the `C:\AssessmentLauncher\extracted` folder if you opened any zips, and any support packages when the agreed retention period ends (see [Data security](#data-security)).
 2. Delete the PSFramework logs from the run, in `%APPDATA%\PowerShell\PSFramework\Logs`. Other tools that use PSFramework may log there too, so remove only the files from your run.
 3. Remove any extra roles you granted for the assessment, and deactivate any PIM roles you activated.
 4. If you used a dedicated VM, delete it.
@@ -484,7 +490,7 @@ Connect-ZtAssessment -ClientId (Read-Host -Prompt 'Client ID') -TenantId (Read-H
 
 #### Run the Zero Trust Assessment
 
-Point the run at a new, empty folder inside your protected storage location (see [Data security](#data-security)). The commands below create a new dated folder under AssessmentLauncher\\output\\Reports for every run, the same Reports folder the Start scripts use.
+Point the run at a new, empty folder inside your protected storage location (see [Data security](#data-security)). The commands below create a new dated folder under `C:\AssessmentLauncher\output\Reports` for every run, the same Reports folder the Start scripts use.
 
 ```powershell
 Invoke-ZtAssessment -Path "C:\AssessmentLauncher\output\Reports\ZTA-$(Get-Date -Format 'yyyy-MM-dd-HHmmss')"
@@ -513,7 +519,7 @@ Invoke-ZtAssessment -Path "C:\AssessmentLauncher\output\Reports\ZTA-$(Get-Date -
 
 #### Run Azure Resource Inventory
 
-ARI signs in by itself and inventories every subscription the account can read. Run it in its own clean session, not the one you used for ZTA, because the two tools load different versions of some modules. Each command below saves to a new dated folder under AssessmentLauncher\\output\\Reports.
+ARI signs in by itself and inventories every subscription the account can read. Run it in its own clean session, not the one you used for ZTA, because the two tools load different versions of some modules. Each command below saves to a new dated folder under `C:\AssessmentLauncher\output\Reports`.
 
 **Interactive sign-in.** Each command asks for the tenant ID, then opens the Azure sign-in.
 
