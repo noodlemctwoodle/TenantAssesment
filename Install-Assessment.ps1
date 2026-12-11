@@ -651,7 +651,9 @@ function Install-GalleryModule {
         Install-PSResource. Used for ZTA's module folder.
     .PARAMETER Reinstall
         Install over a copy that PSResourceGet already lists. Without it, Install-PSResource skips a module it
-        thinks is installed, even when PowerShell can't load that copy.
+        thinks is installed, even when PowerShell can't load that copy. Only the module itself is installed
+        again: -Reinstall would otherwise reinstall every dependency too, and that fails when a dependency's
+        files are in use, for example Az.Accounts loaded in another PowerShell window or held by OneDrive.
     #>
     param([string] $Name, [string] $Version, [string] $Path, [switch] $Reinstall)
     $install = @{
@@ -669,7 +671,10 @@ function Install-GalleryModule {
         $install.IncludeXml = $true
     } else {
         $install.Scope = 'CurrentUser'
-        if ($Reinstall) { $install.Reinstall = $true }
+        if ($Reinstall) {
+            $install.Reinstall = $true
+            $install.SkipDependencyCheck = $true
+        }
     }
     $label = if ($Version) { "$Name $Version" } else { $Name }
     for ($attempt = 1; $attempt -le 3; $attempt++) {
@@ -678,6 +683,9 @@ function Install-GalleryModule {
             return
         } catch {
             if ($attempt -eq 3) {
+                if ($_.Exception.Message -match 'Cannot remove package path (.+?)\. The previous package contents have been restored') {
+                    throw ("Couldn't replace {0}, because Windows wouldn't let its files be deleted. Close any other PowerShell or VS Code windows, wait until OneDrive shows the folder as up to date, then run this script again." -f $Matches[1])
+                }
                 $manual = "pwsh -NoProfile -Command `"Install-PSResource -Name $Name$(if ($Version) { " -Version $Version" }) -Repository PSGallery -Scope CurrentUser -TrustRepository -Verbose`""
                 throw ("Couldn't download {0} from the PowerShell Gallery after 3 tries: {1} To see the full error, run: {2}" -f $label, $_.Exception.Message, $manual)
             }
@@ -710,6 +718,91 @@ function Add-ModuleSearchPath {
     }
     $env:PSModulePath = (@($paths) + $full) -join [System.IO.Path]::PathSeparator
     return $true
+}
+
+function Get-CloudOnlyFile {
+    <#
+    .SYNOPSIS
+        Lists the files under the given folders that aren't fully on this PC yet.
+    .DESCRIPTION
+        OneDrive and other cloud sync apps mark such a file with FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS (0x400000).
+        Reading the attributes doesn't download anything.
+    .PARAMETER Path
+        The folders to search. Folders that don't exist are skipped.
+    .OUTPUTS
+        System.IO.FileInfo
+    #>
+    param([string[]] $Path)
+    $recallOnDataAccess = 0x400000
+    $existing = @($Path | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) })
+    if ($existing.Count -eq 0) { return }
+    Get-ChildItem -LiteralPath $existing -Recurse -File -Force -ErrorAction SilentlyContinue |
+        Where-Object { ([int64] $_.Attributes -band $recallOnDataAccess) -ne 0 }
+}
+
+function Set-ModuleFolderOnDevice {
+    <#
+    .SYNOPSIS
+        If PowerShell 7's user module folder is in OneDrive, sets it to "Always keep on this device".
+    .DESCRIPTION
+        When OneDrive backs up the Documents folder with Files On-Demand on, module files can be online-only.
+        PowerShell then has to download each file as it reads it, and Windows shows an "Automatic file
+        downloads" notification. If that download is cancelled, or PowerShell is blocked in Settings > Privacy &
+        security > Automatic file downloads, the read fails. Get-Module then can't see a module that
+        Install-PSResource says is installed. ZTA alone is about 140 MB in more than 900 files, and importing it
+        reads every one of its tests.
+        Pinning the folder (attrib +P -U) makes OneDrive download the files itself and stops it freeing them up
+        later. Modules installed into the folder afterwards are kept on the device too. The script then waits
+        for the given modules' files to arrive, so setup doesn't download them one read at a time. Other cloud
+        sync folders aren't checked.
+    .PARAMETER ModuleName
+        The modules to wait for.
+    .PARAMETER TimeoutMinutes
+        How long to wait for OneDrive before carrying on anyway.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string[]] $ModuleName, [int] $TimeoutMinutes = 15)
+    $root = Join-Path -Path ([Environment]::GetFolderPath('MyDocuments')) -ChildPath 'PowerShell\Modules'
+    $oneDrive = @($env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial | Where-Object { $_ } | ForEach-Object {
+            $_.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+        })
+    $inOneDrive = @($oneDrive | Where-Object { $root.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase) })
+    if ($inOneDrive.Count -eq 0) { return }
+    if (-not $PSCmdlet.ShouldProcess($root, 'Always keep on this device')) { return }
+
+    Write-Info "PowerShell 7's module folder is in OneDrive: $root"
+    Write-Info 'Setting it to "Always keep on this device", so PowerShell never has to download module files as it reads them.'
+    $null = New-Item -Path $root -ItemType Directory -Force
+    $output = @(& attrib.exe -U +P $root 2>&1)
+    $failed = $LASTEXITCODE -ne 0
+    if (-not $failed -and (Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+        $output += @(& attrib.exe -U +P (Join-Path -Path $root -ChildPath '*') /S /D 2>&1)
+        $failed = $LASTEXITCODE -ne 0
+    }
+    if ($failed) {
+        Write-Warning ("Couldn't set {0} to stay on this device (attrib said: {1}). In File Explorer, right-click the folder and choose 'Always keep on this device', then run this script again." -f $root, (($output | Select-Object -First 3) -join ' '))
+        return
+    }
+
+    $folders = @($ModuleName | ForEach-Object { Join-Path -Path $root -ChildPath $_ })
+    $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+    $lastCount = -1
+    while ($true) {
+        $count = @(Get-CloudOnlyFile -Path $folders).Count
+        if ($count -eq 0) {
+            Write-Ok 'The module files are on this PC.'
+            return
+        }
+        if ((Get-Date) -ge $deadline) {
+            Write-Warning "OneDrive still has $count module files to download after $TimeoutMinutes minutes. Setup carries on, and Windows may ask whether PowerShell can download them."
+            return
+        }
+        if ($count -ne $lastCount) {
+            Write-Info "Waiting for OneDrive to download $count module files..."
+            $lastCount = $count
+        }
+        Start-Sleep -Seconds 10
+    }
 }
 
 function Find-InstalledModule {
@@ -2746,6 +2839,9 @@ try {
         if ($result.Count -eq 0 -or $result[-1] -ne $true) { $script:ExitCode = 10 }
         return
     }
+
+    <# Setup reads the ZTA module even with -SkipModuleInstall, so this runs either way. #>
+    Set-ModuleFolderOnDevice -ModuleName $script:RequiredModules
 
     if (-not $SkipModuleInstall) {
         <#
