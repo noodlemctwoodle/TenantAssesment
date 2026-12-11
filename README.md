@@ -48,11 +48,11 @@ Get these sorted before the day of the run. Most delays come from roles and cons
 
 ## Step 1: Prepare the machine
 
-Use a Windows machine, ideally a dedicated VM. ZTA and ARI need PowerShell 7.6 or later and the Visual C++ Redistributable, but you don't need to install them yourself: the setup script in Step 2 installs whichever is missing and records it, so Step 5 can remove it again. Anything that was already installed is left alone.
+Use a Windows machine, ideally a dedicated VM. ZTA and ARI need PowerShell 7.7.1 or later and the Visual C++ Redistributable, but you don't need to install them yourself: the setup script in Step 2 installs whichever is missing and records it, so Step 5 can remove it again. Anything that was already installed is left alone.
 
 If OneDrive backs up your Documents folder, PowerShell 7's module folder (`Documents\PowerShell\Modules`) is in OneDrive too, and with Files On-Demand its files can be online-only. PowerShell then has to download each file as it reads it, and ZTA alone is about 140 MB in more than 900 files. The setup script sets that folder to "Always keep on this device" and waits up to 15 minutes for OneDrive to download the ZTA and ARI files before it carries on.
 
-To see whether PowerShell 7 is already installed, open a new terminal and run this. If it reports a version older than 7.6, or says pwsh isn't recognised, the script will install it:
+To see whether PowerShell 7 is already installed, open a new terminal and run this. If it reports a version older than 7.7.1, or says pwsh isn't recognised, the script will install it:
 
 ```powershell
 pwsh -NoProfile -Command '$PSVersionTable.PSVersion'
@@ -71,7 +71,7 @@ The script shows you the plan before it changes anything in the tenant. At the e
 - An Entra account with Privileged Role Administrator or Global Administrator.
 - An Azure account with Owner, User Access Administrator or Role Based Access Control Administrator at the scope you choose. By default the script covers all subscriptions by assigning the roles at the tenant root management group, which also covers subscriptions created later. If you can't assign roles there, it uses each subscription you can see instead. To get tenant root access, a Global Administrator can turn on *Access management for Azure resources* in Entra.
 - To run it as the Windows account that will run the assessments, because the certificate belongs to that account.
-- Administrator approval on the machine if PowerShell 7.6 or the Visual C++ Redistributable is missing.
+- Administrator approval on the machine if PowerShell 7.7.1 or the Visual C++ Redistributable is missing.
 
 **Step by step.** Paste each block into the same Windows PowerShell window, in order.
 
@@ -100,7 +100,7 @@ Get-ExecutionPolicy -List
 }
 ```
 
-4. Run the setup. If PowerShell 7.6 or the Visual C++ Redistributable is missing, the script installs it first, and Windows asks you to approve. It then carries on in its own clean PowerShell 7 session with the same execution policy.
+4. Run the setup. If PowerShell 7.7.1 or the Visual C++ Redistributable is missing, the script installs it first, and Windows asks you to approve. It then carries on in its own clean PowerShell 7 session with the same execution policy.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\TenantAssessment\Install-Assessment.ps1
@@ -118,7 +118,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAs
 
 | Item | What the script sets up |
 | --- | --- |
-| Modules | ZeroTrustAssessment, AzureResourceInventory, the exact dependency versions ZTA pins and PSResourceGet 1.1.0 or later if it's older, for the current user. It also installs PowerShell 7.6 and the Visual C++ Redistributable if they're missing. |
+| Modules | ZeroTrustAssessment, AzureResourceInventory, the exact dependency versions ZTA pins and PSResourceGet 1.1.0 or later if it's older, for the current user. It also installs PowerShell 7.7.1 and the Visual C++ Redistributable if they're missing. |
 | Certificate | Self-signed, RSA 3072, SHA-256, valid for 6 months, in the current Windows user's certificate store. The private key can't be exported unless you include SharePoint. |
 | App registration | `Assessment Service Principal`: single tenant, no client secrets, no redirect URIs, service principal credential lock on |
 | API permissions | The Application permissions in [App-only (certificate) permissions](#app-only-certificate-permissions), with admin consent. The Graph list comes from `Get-ZtGraphScope`. |
@@ -130,7 +130,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAs
 
 Run each tool when you're ready, from a new PowerShell window, as the same Windows account that ran the setup. Each command starts its own clean session, signs in with the certificate, and signs out and clears its cached state when it finishes, even after an error.
 
-1. Run the Zero Trust Assessment. Each run saves its report to a new dated folder in `C:\TenantAssessment\output\Reports`, which you should treat as Highly Confidential.
+1. Run the Zero Trust Assessment. Each run saves its report to a new dated folder in `C:\TenantAssessment\output\Reports`, which you should treat as Highly Confidential. When the run finishes, the script also saves an encrypted zip of that folder and shows the zip's password once (see [Encrypted copy of each run](#encrypted-copy-of-each-run)).
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAssessment\output\Start-ZTA.ps1' -Days 7 -DisableTelemetry"
@@ -138,7 +138,7 @@ pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAssessment\o
 
 `-Days 7` and `-DisableTelemetry` are optional. Anything after the script name goes to `Invoke-ZtAssessment`, so the options in the Advanced section's run steps work here too.
 
-2. Run Azure Resource Inventory the same way. It saves its workbook and diagram to a new dated folder in the same Reports folder.
+2. Run Azure Resource Inventory the same way. It saves its workbook and diagram to a new dated folder in the same Reports folder, plus an encrypted zip of that folder with its own password.
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAssessment\output\Start-ARI.ps1'"
@@ -185,6 +185,44 @@ Each run of `Start-ARI.ps1` writes to a new dated folder, `C:\TenantAssessment\o
 | `DiagramCache/`, `ReportCache/` | Working files ARI builds the report from | High |
 
 When you read the workbook, a missing resource usually means the account can't read it, it's outside the subscriptions or management group you scoped, or it's too new for Azure Resource Graph to show yet.
+
+### Encrypted copy of each run
+
+When a run works, `Start-ZTA.ps1` and `Start-ARI.ps1` pack its folder into a zip with the same name next to it, for example `Reports\ZTA-2026-12-11-105300.zip`. They print the zip's path and a new password for it at the end of the run.
+
+- The zip is encrypted with AES-256. The password is 24 random characters in six groups of four, about 139 bits, and the hyphens between the groups are part of it. Each run gets its own password.
+- The script shows the password once and doesn't save it. Copy it before you close the window, and send it by a different route from the zip, for example by phone. Never put it in the same email or chat.
+- The zip holds the whole folder, including ZTA's `zt-export` data or ARI's caches. Its file names can be listed without the password, because zip encryption covers only the contents of each file.
+- Windows File Explorer can't open AES-encrypted zip files. Open the zip from a terminal as shown below, or with 7-Zip. Once extracted, the files open as normal.
+- The folder stays where it is, so you can still read the report on this machine. Delete it as described in [Retention and deletion](#retention-and-deletion).
+
+The Start scripts encrypt the zip with PowerShell 7.7.1 itself, so no extra module is needed. If the zip step fails, for example because a file is still open, the warning says why, and the results are still in the folder.
+
+To open the zip in PowerShell 7.7.1 or later, which asks for the password without showing it:
+
+```powershell
+$zip = 'C:\TenantAssessment\output\Reports\ZTA-2026-12-11-105300.zip'
+$options = [System.IO.Compression.ZipExtractionOptions]::new()
+$options.Password = (Read-Host -Prompt 'Zip password' -MaskInput).ToCharArray()
+[System.IO.Compression.ZipFile]::ExtractToDirectory($zip, 'C:\TenantAssessment\extracted', $options)
+```
+
+Or with the `tar` command built into Windows, in any terminal. The folder after `-C` must already exist, and the password is visible on the command line while it runs:
+
+```powershell
+tar -xf 'C:\TenantAssessment\output\Reports\ZTA-2026-12-11-105300.zip' --passphrase '<password>' -C 'C:\TenantAssessment\extracted'
+```
+
+To make the zip by hand, in PowerShell 7.7.1 or later:
+
+```powershell
+$folder = 'C:\TenantAssessment\output\Reports\ZTA-2026-12-11-105300'
+$options = [System.IO.Compression.ZipFileCreationOptions]::new()
+$options.Password = (Read-Host -Prompt 'Password for the zip' -MaskInput).ToCharArray()
+$options.EncryptionMethod = [System.IO.Compression.ZipEncryptionMethod]::Aes256
+$options.IncludeBaseDirectory = $true
+[System.IO.Compression.ZipFile]::CreateFromDirectory($folder, "$folder.zip", $options)
+```
 
 ## Step 5: Clean up
 
@@ -262,6 +300,7 @@ This data also ends up outside the report folder, not just in the `-Path` folder
 
 - Store the output in one controlled location only, such as a restricted SharePoint site or an encrypted archive, with access limited to named people. Apply a Highly Confidential sensitivity label if you use Purview.
 - Share only the ZTA HTML report and the ARI workbook, and only through that location. Don't send it by email, Teams chat or USB stick.
+- The encrypted zip from each run holds the whole run folder, raw export included, so it's for moving or archiving the output, not for sharing the report. Keep its password apart from it: never in the same folder, email or chat.
 - Never attach reports, exports, logs or support packages to public GitHub issues, and never upload them to AI tools or services that aren't approved for this data. If you have to share a diagnostic snippet, redact tenant IDs, names, UPNs and IP addresses first.
 
 ### Retention and deletion
@@ -283,7 +322,7 @@ This data also ends up outside the report folder, not just in the `-Path` folder
 | `Could not load file or assembly Microsoft.Graph.Authentication` | Another Graph version was loaded into the session first | Start a new `pwsh -NoProfile` session and import ZeroTrustAssessment before anything else |
 | Graph connection rejected: missing permissions, or no Global Reader | Consent not granted, or role not active | Activate the role in PIM, then `Connect-ZtAssessment -Force`. Compare with `Get-ZtGraphScope`. |
 | `DuckDBConnectionStringBuilder threw an exception` | Visual C++ Redistributable missing | Run the setup script again, which installs it, then retry in a fresh session |
-| ExchangeOnlineManagement 3.10.1 won't import | PowerShell older than 7.6 | Run the setup script from Windows PowerShell, which installs PowerShell 7.6 |
+| ExchangeOnlineManagement 3.10.1 won't import | PowerShell older than 7.7.1 | Run the setup script from Windows PowerShell, which installs PowerShell 7.7.1 |
 | Infrastructure pillar is empty | No tagged subscriptions, or no Azure Reader on them | Add the tag and the Reader role |
 | `Setup stopped: Installing ZeroTrustAssessment failed.` (setup script 1.0.0) | The module was already installed, so `Install-PSResource` skipped it, but PowerShell couldn't load it. Usually Documents is in OneDrive and the module's files are online-only, so reading them needs a download that was cancelled or blocked. It also happens when the module's folder isn't on `$env:PSModulePath` (for example because `PSModulePath` is set in your user environment variables or in `powershell.config.json`), or when an earlier install was cut short | Use setup script 1.0.1 or later. It keeps the module folder on this device when it's in OneDrive, adds the module's folder to the module path for setup and the Start scripts, and installs a damaged copy again. To check by hand, compare `Get-InstalledPSResource -Name ZeroTrustAssessment` with `Get-Module -Name ZeroTrustAssessment -ListAvailable` |
 | Windows shows "Automatic file downloads: PowerShell is downloading from" your OneDrive account while setup or ZTA runs | Documents is in OneDrive and the module files are online-only, so PowerShell downloads each one as it reads it | Let it finish. To stop it happening, right-click `Documents\PowerShell\Modules` in File Explorer and choose "Always keep on this device" (setup 1.0.1 does this for you). If you blocked PowerShell from the notification, allow it again in Settings > Privacy & security > Automatic file downloads |
@@ -291,7 +330,7 @@ This data also ends up outside the report folder, not just in the `-Path` folder
 | `Install-Assessment.ps1 cannot be loaded because running scripts is disabled on this system` | Windows PowerShell blocks all scripts by default (the Restricted execution policy) | In the same window, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned -Force`, then run the script again |
 | `Install-Assessment.ps1 is not digitally signed` | The file is marked as downloaded from the internet, or it's on a shared or network drive | Run `Unblock-File -Path .\Install-Assessment.ps1`. If it still fails, copy the script to a local folder such as `C:\TenantAssessment` |
 | `The setting is overridden by a policy defined at a more specific scope` | Group Policy sets the execution policy on this machine, and it always wins | Ask your IT team to allow the script, or to sign it with a code-signing certificate the machine trusts |
-| `Start-ZTA.ps1` stops with a `#requires` error for version 7.6 | It was started from Windows PowerShell 5.1 | Use the pwsh command in Step 3, or run `pwsh -NoProfile` first |
+| `Start-ZTA.ps1` or `Start-ARI.ps1` stops with a `#requires` error for version 7.7.1 | It was started from Windows PowerShell 5.1 or an older PowerShell 7 | Run the setup script again, which installs PowerShell 7.7.1, then use the pwsh command in Step 3 |
 | `Import-Module AzureResourceInventory` says the module isn't found | ARI isn't installed for this user | Install it (see Advanced), then start a fresh `pwsh -NoProfile` session |
 | ARI says the tenant or subscription isn't found | A typo in the ID, or the account can't see that tenant or subscription | In the same session, check the IDs with `Get-AzTenant` and `Get-AzSubscription` |
 | ARI runs slowly or runs out of memory | A large environment | Add `-SkipDiagram` or `-SkipAdvisory`, or inventory fewer subscriptions at a time with `-SubscriptionID` |
@@ -321,7 +360,7 @@ For ARI, run `Invoke-ARI` again with `-Debug` to see what it's collecting and wh
 
 ### Prepare the machine by hand
 
-First install PowerShell 7.6 or later and the Visual C++ Redistributable, in an elevated terminal:
+First install PowerShell 7.7.1 or later and the Visual C++ Redistributable, in an elevated terminal:
 
 ```powershell
 winget install --id Microsoft.PowerShell --source winget
