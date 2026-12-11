@@ -8,7 +8,7 @@
     Run this script on the Windows machine, and as the Windows account, that will run the assessments.
     You can start it from Windows PowerShell 5.1, which is built into Windows. It will:
 
-      0. Check for PowerShell 7.6 or later, which ZTA needs. If it isn't installed, offer to install it, then
+      0. Check for PowerShell 7.7.1 or later. If it isn't installed, offer to install it, then
          carry on in PowerShell 7 with the same settings.
       1. Install ZeroTrustAssessment and AzureResourceInventory for the current user, and save the exact
          dependency versions ZTA pins into ZTA's own module folder. It also installs the Visual C++
@@ -134,7 +134,7 @@
     connection-info.json, install-record.json and the Start scripts.
 
     Requirements
-      - Windows with Windows PowerShell 5.1 or later to start the script. The script installs PowerShell 7.6
+      - Windows with Windows PowerShell 5.1 or later to start the script. The script installs PowerShell 7.7.1
         or later if it's missing, which needs administrator approval on this machine.
       - An Entra account with Privileged Role Administrator or Global Administrator.
       - An Azure account with Owner, User Access Administrator or Role Based Access Control Administrator at
@@ -218,15 +218,13 @@ if (-not $PSBoundParameters.ContainsKey('InformationAction')) { $InformationPref
 $script:Marker = 'AssessmentSetup'
 
 <#
-    The two tools, and 7Zip4Powershell, which the Start scripts use to encrypt each report folder, installed for
-    the current user. ARI brings its own Az dependencies. The Graph and Az modules
+    The two tools, installed for the current user. ARI brings its own Az dependencies. The Graph and Az modules
     this script uses come from ZTA's pinned set in ZTA's own module folder, so no newer copy is installed that
     could clash with them.
 #>
 $script:RequiredModules = @(
     'ZeroTrustAssessment'
     'AzureResourceInventory'
-    '7Zip4Powershell'
 )
 
 <#
@@ -289,10 +287,10 @@ $script:AdminGraphScopes = @(
 )
 
 <#
-    ZTA needs PowerShell 7.6 or later (its manifest says so, and its Exchange module needs .NET 10). ARI needs 7.0.
-    The script starts on any PowerShell from 5.1 and moves itself to 7.6 or later before doing any work.
+    PowerShell 7.7.1 or later is the minimum for setup, ZTA, ARI and the encrypted report zips. The script starts
+    on any PowerShell from 5.1 and moves itself to 7.7.1 or later before doing any work.
 #>
-$script:MinimumPowerShell = [version] '7.6'
+$script:MinimumPowerShell = [version] '7.7.1'
 
 <# Exchange Online app-only sign-in doesn't support CNG keys, so the key must come from this CSP provider. #>
 $script:CspProvider = 'Microsoft Enhanced RSA and AES Cryptographic Provider'
@@ -2719,21 +2717,23 @@ function Save-Output {
             return
         }
         try {
-            Import-Module 7Zip4Powershell
             <# 24 characters from 56 that are easy to tell apart, so about 139 bits, in groups of four. #>
             $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
             $password = (1..6 | ForEach-Object {
                     -join (1..4 | ForEach-Object { $alphabet[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32($alphabet.Length)] })
                 }) -join '-'
-            $securePassword = [securestring]::new()
-            foreach ($character in $password.ToCharArray()) { $securePassword.AppendChar($character) }
-            Compress-7Zip -Path $reportPath -ArchiveFileName $zipPath -Format Zip -EncryptionMethod Aes256 -SecurePassword $securePassword -PreserveDirectoryRoot
+            <# PowerShell 7.7.1 encrypts zips itself, so no module is needed. The top folder keeps the run's name. #>
+            $zipOptions = [System.IO.Compression.ZipFileCreationOptions]::new()
+            $zipOptions.Password = $password.ToCharArray()
+            $zipOptions.EncryptionMethod = [System.IO.Compression.ZipEncryptionMethod]::Aes256
+            $zipOptions.IncludeBaseDirectory = $true
+            [System.IO.Compression.ZipFile]::CreateFromDirectory($reportPath, $zipPath, $zipOptions)
             $message = @(
                 ''
                 "Encrypted copy of the report: $zipPath"
                 "Password: $password"
                 'Send the password by a different route from the zip, for example by phone. This script doesn''t save it.'
-                'Open the zip with 7-Zip or another tool that handles AES-256 zip files. Windows File Explorer can''t open it.'
+                'Open the zip with PowerShell 7.7.1, Windows tar or 7-Zip. Windows File Explorer can''t open it. See the README.'
                 ''
             )
             Write-Information -MessageData ($message -join [Environment]::NewLine) -InformationAction Continue
@@ -2784,21 +2784,23 @@ function Save-Output {
             return
         }
         try {
-            Import-Module 7Zip4Powershell
             <# 24 characters from 56 that are easy to tell apart, so about 139 bits, in groups of four. #>
             $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
             $password = (1..6 | ForEach-Object {
                     -join (1..4 | ForEach-Object { $alphabet[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32($alphabet.Length)] })
                 }) -join '-'
-            $securePassword = [securestring]::new()
-            foreach ($character in $password.ToCharArray()) { $securePassword.AppendChar($character) }
-            Compress-7Zip -Path $reportPath -ArchiveFileName $zipPath -Format Zip -EncryptionMethod Aes256 -SecurePassword $securePassword -PreserveDirectoryRoot
+            <# PowerShell 7.7.1 encrypts zips itself, so no module is needed. The top folder keeps the run's name. #>
+            $zipOptions = [System.IO.Compression.ZipFileCreationOptions]::new()
+            $zipOptions.Password = $password.ToCharArray()
+            $zipOptions.EncryptionMethod = [System.IO.Compression.ZipEncryptionMethod]::Aes256
+            $zipOptions.IncludeBaseDirectory = $true
+            [System.IO.Compression.ZipFile]::CreateFromDirectory($reportPath, $zipPath, $zipOptions)
             $message = @(
                 ''
                 "Encrypted copy of the report: $zipPath"
                 "Password: $password"
                 'Send the password by a different route from the zip, for example by phone. This script doesn''t save it.'
-                'Open the zip with 7-Zip or another tool that handles AES-256 zip files. Windows File Explorer can''t open it.'
+                'Open the zip with PowerShell 7.7.1, Windows tar or 7-Zip. Windows File Explorer can''t open it. See the README.'
                 ''
             )
             Write-Information -MessageData ($message -join [Environment]::NewLine) -InformationAction Continue
@@ -2808,8 +2810,8 @@ function Save-Output {
         }
     }
 
-    $startZta = ConvertFrom-ScriptTemplate -Template $zta -RequiresVersion '7.6' -Value $values
-    $startAri = ConvertFrom-ScriptTemplate -Template $ari -RequiresVersion '7.0' -Value $values
+    $startZta = ConvertFrom-ScriptTemplate -Template $zta -RequiresVersion '7.7.1' -Value $values
+    $startAri = ConvertFrom-ScriptTemplate -Template $ari -RequiresVersion '7.7.1' -Value $values
     Set-Content -Path (Join-Path -Path $Path -ChildPath 'Start-ZTA.ps1') -Value $startZta -Encoding utf8
     Set-Content -Path (Join-Path -Path $Path -ChildPath 'Start-ARI.ps1') -Value $startAri -Encoding utf8
 }
@@ -2852,7 +2854,7 @@ function ConvertFrom-ScriptTemplate {
 
 <#
     The steps run in this order on purpose:
-      0. If this isn't PowerShell 7.6 or later, find or install it and run the rest of the script there.
+      0. If this isn't PowerShell 7.7.1 or later, find or install it and run the rest of the script there.
       1. Check the machine and install modules.
       2. Collect the settings, asking only for what wasn't passed as a parameter.
       3. Sign in and read the tenant, without changing anything, to build the plan.
@@ -2891,11 +2893,13 @@ try {
                 Write-Info 'Stopped. Install PowerShell 7 from https://aka.ms/powershell, then run this script again.'
                 exit 1
             }
+            <# An older PowerShell 7 that gets upgraded was here first, so it isn't recorded for -Remove. #>
+            $hadPowerShell7 = [bool] (Get-PowerShell7Path -Minimum '7.0')
             Install-PowerShell7
             $pwshPath = Get-PowerShell7Path -Minimum $script:MinimumPowerShell
             if (-not $pwshPath) { throw 'PowerShell 7 still isn''t available after installing. Restart Windows and run this script again.' }
             <# Record it, so -Remove uninstalls it. PowerShell 7 that was already here is never recorded. #>
-            Save-InstallRecord -Path $OutputPath -PowerShell7
+            if (-not $hadPowerShell7) { Save-InstallRecord -Path $OutputPath -PowerShell7 }
         }
         Write-Ok "Found PowerShell 7 at $pwshPath. Carrying on there."
         exit (Invoke-InPowerShell7 -PowerShellPath $pwshPath -ScriptPath $PSCommandPath -BoundParameter $PSBoundParameters)
