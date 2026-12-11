@@ -2777,12 +2777,23 @@ function Save-Output {
             $zipOptions.EncryptionMethod = [System.IO.Compression.ZipEncryptionMethod]::Aes256
             $zipOptions.IncludeBaseDirectory = $true
             [System.IO.Compression.ZipFile]::CreateFromDirectory($reportPath, $zipPath, $zipOptions)
+            <#
+                The open command is the same as the README's, with this zip's path filled in. It extracts into an
+                'extracted' folder beside 'output', as the README does.
+            #>
+            $extractPath = Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'extracted'
             $message = @(
                 ''
                 "Encrypted copy of the report: $zipPath"
                 "Password: $password"
                 'Send the password by a different route from the zip, for example by phone. This script doesn''t save it.'
-                'Open the zip with PowerShell 7.7.1, Windows tar or 7-Zip. Windows File Explorer can''t open it. See the README.'
+                ''
+                'To open the zip in PowerShell 7.7.1 or later, paste these lines. They ask for the password without showing it:'
+                ('    $zip = ''{0}''' -f ($zipPath -replace "'", "''"))
+                '    $options = [System.IO.Compression.ZipExtractionOptions]::new()'
+                '    $options.Password = (Read-Host -Prompt ''Zip password'' -MaskInput).ToCharArray()'
+                ('    [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, ''{0}'', $options)' -f ($extractPath -replace "'", "''"))
+                'Windows File Explorer can''t open it. To use Windows tar or 7-Zip instead, see "Encrypted copy of each run" in the README.'
                 ''
             )
             Write-Information -MessageData ($message -join [Environment]::NewLine) -InformationAction Continue
@@ -2901,12 +2912,23 @@ function Save-Output {
             $zipOptions.EncryptionMethod = [System.IO.Compression.ZipEncryptionMethod]::Aes256
             $zipOptions.IncludeBaseDirectory = $true
             [System.IO.Compression.ZipFile]::CreateFromDirectory($reportPath, $zipPath, $zipOptions)
+            <#
+                The open command is the same as the README's, with this zip's path filled in. It extracts into an
+                'extracted' folder beside 'output', as the README does.
+            #>
+            $extractPath = Join-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -ChildPath 'extracted'
             $message = @(
                 ''
                 "Encrypted copy of the report: $zipPath"
                 "Password: $password"
                 'Send the password by a different route from the zip, for example by phone. This script doesn''t save it.'
-                'Open the zip with PowerShell 7.7.1, Windows tar or 7-Zip. Windows File Explorer can''t open it. See the README.'
+                ''
+                'To open the zip in PowerShell 7.7.1 or later, paste these lines. They ask for the password without showing it:'
+                ('    $zip = ''{0}''' -f ($zipPath -replace "'", "''"))
+                '    $options = [System.IO.Compression.ZipExtractionOptions]::new()'
+                '    $options.Password = (Read-Host -Prompt ''Zip password'' -MaskInput).ToCharArray()'
+                ('    [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, ''{0}'', $options)' -f ($extractPath -replace "'", "''"))
+                'Windows File Explorer can''t open it. To use Windows tar or 7-Zip instead, see "Encrypted copy of each run" in the README.'
                 ''
             )
             Write-Information -MessageData ($message -join [Environment]::NewLine) -InformationAction Continue
