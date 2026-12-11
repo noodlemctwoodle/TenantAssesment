@@ -2815,8 +2815,14 @@ function Save-Output {
         try {
             $null = Connect-AzAccount -ServicePrincipal -Tenant '__TENANT_ID__' -ApplicationId '__CLIENT_ID__' -CertificateThumbprint '__THUMBPRINT__'
             Import-Module AzureResourceInventory
-            <# ARI reuses the sign-in above, so no secret or certificate file is needed. #>
-            Invoke-ARI -TenantID '__TENANT_ID__' -SecurityCenter -ReportDir $reportPath @args
+            <#
+                ARI reuses the sign-in above, so no secret or certificate file is needed.
+                -ErrorAction Continue keeps this script's 'Stop' setting out of ARI. Run with pwsh -File, this
+                script runs at the session's top level, so ARI would otherwise see 'Stop' too and end at errors it
+                only means as warnings, such as Excel not being installed for its optional chart styling. That
+                left the run without its zip. Errors ARI treats as fatal still stop the script.
+            #>
+            Invoke-ARI -TenantID '__TENANT_ID__' -SecurityCenter -ReportDir $reportPath -ErrorAction Continue @args
         } finally {
             $null = Disconnect-AzAccount -Scope Process -ErrorAction SilentlyContinue
         }
@@ -3129,11 +3135,17 @@ try {
     } else {
         Write-Line -Text "Finished with $problems problem(s). Read the warnings above, fix them, then run this script again." -Colour 'Yellow'
     }
+    <#
+        The same commands as the README. -Command "& '...'" runs each Start script in its own scope, so its 'Stop'
+        error setting stays inside the script. With -File, the script runs at the session's top level and the
+        setting reaches the modules too, which made ARI end at warnings and skip the zip.
+    #>
+    $runCommand = { param($Name) "      pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command `"& '{0}'`"" -f ((Join-Path -Path $OutputPath -ChildPath $Name) -replace "'", "''") }
     Write-Line
     Write-Line -Text '  To run the Zero Trust Assessment, paste this into PowerShell. It opens its own clean session:'
-    Write-Line -Text "      pwsh -NoProfile -ExecutionPolicy RemoteSigned -File '$(Join-Path -Path $OutputPath -ChildPath 'Start-ZTA.ps1')'" -Colour 'White'
+    Write-Line -Text (& $runCommand -Name 'Start-ZTA.ps1') -Colour 'White'
     Write-Line -Text '  To run Azure Resource Inventory:'
-    Write-Line -Text "      pwsh -NoProfile -ExecutionPolicy RemoteSigned -File '$(Join-Path -Path $OutputPath -ChildPath 'Start-ARI.ps1')'" -Colour 'White'
+    Write-Line -Text (& $runCommand -Name 'Start-ARI.ps1') -Colour 'White'
     Write-Line
     Write-Line -Text "  Each run saves its report to a new dated folder in $(Join-Path -Path $OutputPath -ChildPath 'Reports')."
     Write-Line -Text '  It also saves an encrypted zip of that folder and shows the password once, so copy it when the run ends.'
