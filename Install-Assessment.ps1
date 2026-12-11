@@ -2730,7 +2730,8 @@ function Save-Output {
             Run it in a new PowerShell 7 window, as __WINDOWS_ACCOUNT__.
 
             Each run writes to a new dated folder under Reports, because Invoke-ZtAssessment clears a folder that
-            isn't empty, then packs it into an encrypted zip and shows the zip's password once.
+            isn't empty, then packs it into an encrypted zip, shows the zip's password once and offers to delete
+            the unencrypted folder.
             Add any Invoke-ZtAssessment options after the script name, for example:
                 & '.\Start-ZTA.ps1' -Days 7 -DisableTelemetry
         #>
@@ -2756,9 +2757,10 @@ function Save-Output {
 
         <#
             Packs the run's folder into an AES-256 encrypted zip next to it, under a new random password. The
-            password is shown once and not saved. The folder stays, so the report can still be read here.
+            password is shown once and not saved. The folder stays unless the person chooses to delete it below.
         #>
         $zipPath = $reportPath + '.zip'
+        $zipReady = $false
         if (-not (Get-ChildItem -LiteralPath $reportPath -Recurse -File | Select-Object -First 1)) {
             Write-Warning "The run didn't write any files to $reportPath, so there's nothing to zip."
             return
@@ -2784,9 +2786,58 @@ function Save-Output {
                 ''
             )
             Write-Information -MessageData ($message -join [Environment]::NewLine) -InformationAction Continue
+            $zipReady = $true
         } catch {
             Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
             Write-Warning "Couldn't create the encrypted zip: $($_.Exception.Message) The report is still in $reportPath."
+        }
+        if (-not $zipReady) { return }
+
+        <#
+            Offers to delete the unencrypted folder so only the zip is left. Before asking, the zip is opened with
+            the password into a temporary folder and every file is compared with the original by hash, so the
+            folder is never offered for deletion unless the zip holds an exact copy. The answer defaults to no,
+            and a run with no one to answer, such as a scheduled task, keeps the folder.
+        #>
+        $checkPath = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ([guid]::NewGuid().ToString('N'))
+        $zipMatches = $false
+        try {
+            $extractOptions = [System.IO.Compression.ZipExtractionOptions]::new()
+            $extractOptions.Password = $password.ToCharArray()
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $checkPath, $extractOptions)
+            $listFiles = {
+                param($Root)
+                Get-ChildItem -LiteralPath $Root -Recurse -File | ForEach-Object {
+                    '{0}|{1}' -f $_.FullName.Substring($Root.Length), (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+                }
+            }
+            $original = @(& $listFiles $reportPath)
+            $copy = @(& $listFiles (Join-Path -Path $checkPath -ChildPath (Split-Path -Path $reportPath -Leaf)))
+            $zipMatches = $original.Count -gt 0 -and -not (Compare-Object -ReferenceObject $original -DifferenceObject $copy)
+        } catch {
+            Write-Warning "Couldn't check the zip: $($_.Exception.Message)"
+        } finally {
+            Remove-Item -LiteralPath $checkPath -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if (-not $zipMatches) {
+            Write-Warning "The zip couldn't be checked against $reportPath, so the folder is kept."
+            return
+        }
+        if ([Console]::IsInputRedirected -or -not [Environment]::UserInteractive) {
+            Write-Information -MessageData "Kept the unencrypted folder $reportPath." -InformationAction Continue
+            return
+        }
+        Write-Information -MessageData 'The zip has been checked: it holds an exact copy of every file in the report folder.' -InformationAction Continue
+        $answer = Read-Host -Prompt "Delete the unencrypted folder $reportPath and keep only the zip? (y/n) [Enter = no]"
+        if ("$answer".Trim() -notmatch '^(y|yes)$') {
+            Write-Information -MessageData "Kept the unencrypted folder $reportPath." -InformationAction Continue
+            return
+        }
+        try {
+            Remove-Item -LiteralPath $reportPath -Recurse -Force
+            Write-Information -MessageData "Deleted $reportPath. Only the encrypted zip is left." -InformationAction Continue
+        } catch {
+            Write-Warning "Couldn't delete all of $reportPath, for example because a file is open: $($_.Exception.Message) Close it and delete the folder yourself."
         }
     }
 
@@ -2796,8 +2847,9 @@ function Save-Output {
             Created by Install-Assessment.ps1 __SCRIPT_VERSION__ on __CREATED_UTC__. Contains no secrets.
             Run it in a new PowerShell 7 window (not the one used for ZTA), as __WINDOWS_ACCOUNT__.
 
-            Each run writes to a new dated folder under Reports, then packs it into an encrypted zip and shows the
-            zip's password once. Add any Invoke-ARI options after the script name, for example:
+            Each run writes to a new dated folder under Reports, then packs it into an encrypted zip, shows the
+            zip's password once and offers to delete the unencrypted folder. Add any Invoke-ARI options after the
+            script name, for example:
                 & '.\Start-ARI.ps1' -IncludeTags
         #>
         $ErrorActionPreference = 'Stop'
@@ -2829,9 +2881,10 @@ function Save-Output {
 
         <#
             Packs the run's folder into an AES-256 encrypted zip next to it, under a new random password. The
-            password is shown once and not saved. The folder stays, so the report can still be read here.
+            password is shown once and not saved. The folder stays unless the person chooses to delete it below.
         #>
         $zipPath = $reportPath + '.zip'
+        $zipReady = $false
         if (-not (Get-ChildItem -LiteralPath $reportPath -Recurse -File | Select-Object -First 1)) {
             Write-Warning "The run didn't write any files to $reportPath, so there's nothing to zip."
             return
@@ -2857,9 +2910,58 @@ function Save-Output {
                 ''
             )
             Write-Information -MessageData ($message -join [Environment]::NewLine) -InformationAction Continue
+            $zipReady = $true
         } catch {
             Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
             Write-Warning "Couldn't create the encrypted zip: $($_.Exception.Message) The report is still in $reportPath."
+        }
+        if (-not $zipReady) { return }
+
+        <#
+            Offers to delete the unencrypted folder so only the zip is left. Before asking, the zip is opened with
+            the password into a temporary folder and every file is compared with the original by hash, so the
+            folder is never offered for deletion unless the zip holds an exact copy. The answer defaults to no,
+            and a run with no one to answer, such as a scheduled task, keeps the folder.
+        #>
+        $checkPath = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath ([guid]::NewGuid().ToString('N'))
+        $zipMatches = $false
+        try {
+            $extractOptions = [System.IO.Compression.ZipExtractionOptions]::new()
+            $extractOptions.Password = $password.ToCharArray()
+            [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $checkPath, $extractOptions)
+            $listFiles = {
+                param($Root)
+                Get-ChildItem -LiteralPath $Root -Recurse -File | ForEach-Object {
+                    '{0}|{1}' -f $_.FullName.Substring($Root.Length), (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+                }
+            }
+            $original = @(& $listFiles $reportPath)
+            $copy = @(& $listFiles (Join-Path -Path $checkPath -ChildPath (Split-Path -Path $reportPath -Leaf)))
+            $zipMatches = $original.Count -gt 0 -and -not (Compare-Object -ReferenceObject $original -DifferenceObject $copy)
+        } catch {
+            Write-Warning "Couldn't check the zip: $($_.Exception.Message)"
+        } finally {
+            Remove-Item -LiteralPath $checkPath -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if (-not $zipMatches) {
+            Write-Warning "The zip couldn't be checked against $reportPath, so the folder is kept."
+            return
+        }
+        if ([Console]::IsInputRedirected -or -not [Environment]::UserInteractive) {
+            Write-Information -MessageData "Kept the unencrypted folder $reportPath." -InformationAction Continue
+            return
+        }
+        Write-Information -MessageData 'The zip has been checked: it holds an exact copy of every file in the report folder.' -InformationAction Continue
+        $answer = Read-Host -Prompt "Delete the unencrypted folder $reportPath and keep only the zip? (y/n) [Enter = no]"
+        if ("$answer".Trim() -notmatch '^(y|yes)$') {
+            Write-Information -MessageData "Kept the unencrypted folder $reportPath." -InformationAction Continue
+            return
+        }
+        try {
+            Remove-Item -LiteralPath $reportPath -Recurse -Force
+            Write-Information -MessageData "Deleted $reportPath. Only the encrypted zip is left." -InformationAction Continue
+        } catch {
+            Write-Warning "Couldn't delete all of $reportPath, for example because a file is open: $($_.Exception.Message) Close it and delete the folder yourself."
         }
     }
 

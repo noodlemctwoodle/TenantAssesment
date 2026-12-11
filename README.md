@@ -194,7 +194,8 @@ When a run works, `Start-ZTA.ps1` and `Start-ARI.ps1` pack its folder into a zip
 - The script shows the password once and doesn't save it. Copy it before you close the window, and send it by a different route from the zip, for example by phone. Never put it in the same email or chat.
 - The zip holds the whole folder, including ZTA's `zt-export` data or ARI's caches. Its file names can be listed without the password, because zip encryption covers only the contents of each file.
 - Windows File Explorer can't open AES-encrypted zip files. Open the zip from a terminal as shown below, or with 7-Zip. Once extracted, the files open as normal.
-- The folder stays where it is, so you can still read the report on this machine. Delete it as described in [Retention and deletion](#retention-and-deletion).
+- After showing the password, the script asks whether to delete the unencrypted folder and keep only the zip. Press Enter or answer `n` to keep the folder, so you can still read the report on this machine; answer `y` to delete it. Before asking, the script opens the zip with the password and checks that it holds an exact copy of every file. If that check fails, or the script runs with no one to answer, the folder is kept. To delete a kept folder later, see [Retention and deletion](#retention-and-deletion).
+- If you delete the folder, the zip and its password are the only copy of the report. Keep the password until the zip has been opened where it's needed.
 
 The Start scripts encrypt the zip with PowerShell 7.7.1 itself, so no extra module is needed. If the zip step fails, for example because a file is still open, the warning says why, and the results are still in the folder.
 
