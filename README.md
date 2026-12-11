@@ -130,7 +130,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAs
 
 Run each tool when you're ready, from a new PowerShell window, as the same Windows account that ran the setup. Each command starts its own clean session, signs in with the certificate, and signs out and clears its cached state when it finishes, even after an error.
 
-1. Run the Zero Trust Assessment. Each run saves its report to a new dated folder in `C:\TenantAssessment\output\Reports`, which you should treat as Highly Confidential.
+1. Run the Zero Trust Assessment. Each run saves its report to a new dated folder in `C:\TenantAssessment\output\Reports`, which you should treat as Highly Confidential. When the run finishes, the script also saves an encrypted zip of that folder and shows the zip's password once (see [Encrypted copy of each run](#encrypted-copy-of-each-run)).
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAssessment\output\Start-ZTA.ps1' -Days 7 -DisableTelemetry"
@@ -138,7 +138,7 @@ pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAssessment\o
 
 `-Days 7` and `-DisableTelemetry` are optional. Anything after the script name goes to `Invoke-ZtAssessment`, so the options in the Advanced section's run steps work here too.
 
-2. Run Azure Resource Inventory the same way. It saves its workbook and diagram to a new dated folder in the same Reports folder.
+2. Run Azure Resource Inventory the same way. It saves its workbook and diagram to a new dated folder in the same Reports folder, plus an encrypted zip of that folder with its own password.
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAssessment\output\Start-ARI.ps1'"
@@ -186,6 +186,24 @@ Each run of `Start-ARI.ps1` writes to a new dated folder, `C:\TenantAssessment\o
 
 When you read the workbook, a missing resource usually means the account can't read it, it's outside the subscriptions or management group you scoped, or it's too new for Azure Resource Graph to show yet.
 
+### Encrypted copy of each run
+
+When a run works, `Start-ZTA.ps1` and `Start-ARI.ps1` pack its folder into a zip with the same name next to it, for example `Reports\ZTA-2026-12-11-105300.zip`. They print the zip's path and a new password for it at the end of the run.
+
+- The zip is encrypted with AES-256. The password is 24 random characters in six groups of four, about 139 bits, and the hyphens between the groups are part of it. Each run gets its own password.
+- The script shows the password once and doesn't save it. Copy it before you close the window, and send it by a different route from the zip, for example by phone. Never put it in the same email or chat.
+- The zip holds the whole folder, including ZTA's `zt-export` data or ARI's caches. Its file names can be listed without the password, because zip encryption covers only the contents of each file.
+- Windows File Explorer can't open AES-encrypted zip files. Use 7-Zip, or another tool that supports them.
+- The folder stays where it is, so you can still read the report on this machine. Delete it as described in [Retention and deletion](#retention-and-deletion).
+
+The Start scripts use the [7Zip4Powershell](https://www.powershellgallery.com/packages/7Zip4Powershell) module, which setup installs for the current user and `-Remove` uninstalls. If the zip step fails, for example because a file is still open, the warning says why, and the results are still in the folder. To make the zip by hand, in a new PowerShell 7 window:
+
+```powershell
+Import-Module 7Zip4Powershell
+$folder = 'C:\TenantAssessment\output\Reports\ZTA-2026-12-11-105300'
+Compress-7Zip -Path $folder -ArchiveFileName "$folder.zip" -Format Zip -EncryptionMethod Aes256 -SecurePassword (Read-Host -AsSecureString -Prompt 'Password for the zip') -PreserveDirectoryRoot
+```
+
 ## Step 5: Clean up
 
 Once the engagement is over, remove everything the setup script created and installed. Close every PowerShell 7 window, open **Windows PowerShell** and paste:
@@ -215,6 +233,12 @@ If you set up by hand from the Advanced section instead, disconnect with `Discon
 ```powershell
 pwsh -NoProfile -Command "Uninstall-PSResource -Name ZeroTrustAssessment -Version '*'"
 pwsh -NoProfile -Command "Uninstall-PSResource -Name AzureResourceInventory -Version '*'"
+```
+
+If you installed 7Zip4Powershell to make an encrypted zip by hand, uninstall it too:
+
+```powershell
+pwsh -NoProfile -Command "Uninstall-PSResource -Name 7Zip4Powershell -Version '*'"
 ```
 
 Then delete ZTA's module folder:
@@ -262,6 +286,7 @@ This data also ends up outside the report folder, not just in the `-Path` folder
 
 - Store the output in one controlled location only, such as a restricted SharePoint site or an encrypted archive, with access limited to named people. Apply a Highly Confidential sensitivity label if you use Purview.
 - Share only the ZTA HTML report and the ARI workbook, and only through that location. Don't send it by email, Teams chat or USB stick.
+- The encrypted zip from each run holds the whole run folder, raw export included, so it's for moving or archiving the output, not for sharing the report. Keep its password apart from it: never in the same folder, email or chat.
 - Never attach reports, exports, logs or support packages to public GitHub issues, and never upload them to AI tools or services that aren't approved for this data. If you have to share a diagnostic snippet, redact tenant IDs, names, UPNs and IP addresses first.
 
 ### Retention and deletion

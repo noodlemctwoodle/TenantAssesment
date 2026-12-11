@@ -116,11 +116,12 @@
       Start-ZTA.ps1          Signs in as the app and runs the Zero Trust Assessment.
       Start-ARI.ps1          Signs in as the app and runs Azure Resource Inventory.
       install-record.json    What setup installed on this machine, so -Remove can uninstall exactly that.
-    Each time the Start scripts run, they save the report to a new dated folder under -OutputPath\Reports.
+    Each time the Start scripts run, they save the report to a new dated folder under -OutputPath\Reports, and
+    an AES-256 encrypted zip of that folder next to it. They show the zip's password once and don't save it.
     It exits with code 1 if a step fails, and 10 if -Remove stopped without removing anything.
 
 .NOTES
-    Version     1.0.1
+    Version     1.1.0
     Author      Toby G
     Project     https://github.com/noodlemctwoodle/TenantAssesment
 
@@ -217,13 +218,15 @@ if (-not $PSBoundParameters.ContainsKey('InformationAction')) { $InformationPref
 $script:Marker = 'AssessmentSetup'
 
 <#
-    The two tools, installed for the current user. ARI brings its own Az dependencies. The Graph and Az modules
+    The two tools, and 7Zip4Powershell, which the Start scripts use to encrypt each report folder, installed for
+    the current user. ARI brings its own Az dependencies. The Graph and Az modules
     this script uses come from ZTA's pinned set in ZTA's own module folder, so no newer copy is installed that
     could clash with them.
 #>
 $script:RequiredModules = @(
     'ZeroTrustAssessment'
     'AzureResourceInventory'
+    '7Zip4Powershell'
 )
 
 <#
@@ -2646,7 +2649,8 @@ function Save-Output {
         Start-ARI.ps1 signs in with the certificate first, because ARI only accepts a certificate file and password
         itself. ARI then reuses that sign-in.
         Both Start scripts write each run to a new dated folder under Reports, pass any extra options on to the
-        tool, and sign out when the run ends.
+        tool, and sign out when the run ends. After a run that worked, they pack the folder into an AES-256 zip
+        with a new random password, which they show once.
     .PARAMETER Path
         The folder to write to. It is created if it doesn't exist.
     .PARAMETER Info
@@ -2681,7 +2685,8 @@ function Save-Output {
             Run it in a new PowerShell 7 window, as __WINDOWS_ACCOUNT__.
 
             Each run writes to a new dated folder under Reports, because Invoke-ZtAssessment clears a folder that
-            isn't empty. Add any Invoke-ZtAssessment options after the script name, for example:
+            isn't empty, then packs it into an encrypted zip and shows the zip's password once.
+            Add any Invoke-ZtAssessment options after the script name, for example:
                 & '.\Start-ZTA.ps1' -Days 7 -DisableTelemetry
         #>
         $ErrorActionPreference = 'Stop'
@@ -2703,6 +2708,39 @@ function Save-Output {
             <# Sign out and clear the cached session state as soon as the run ends. #>
             Disconnect-ZtAssessment -IncludeCleanup
         }
+
+        <#
+            Packs the run's folder into an AES-256 encrypted zip next to it, under a new random password. The
+            password is shown once and not saved. The folder stays, so the report can still be read here.
+        #>
+        $zipPath = $reportPath + '.zip'
+        if (-not (Get-ChildItem -LiteralPath $reportPath -Recurse -File | Select-Object -First 1)) {
+            Write-Warning "The run didn't write any files to $reportPath, so there's nothing to zip."
+            return
+        }
+        try {
+            Import-Module 7Zip4Powershell
+            <# 24 characters from 56 that are easy to tell apart, so about 139 bits, in groups of four. #>
+            $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+            $password = (1..6 | ForEach-Object {
+                    -join (1..4 | ForEach-Object { $alphabet[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32($alphabet.Length)] })
+                }) -join '-'
+            $securePassword = [securestring]::new()
+            foreach ($character in $password.ToCharArray()) { $securePassword.AppendChar($character) }
+            Compress-7Zip -Path $reportPath -ArchiveFileName $zipPath -Format Zip -EncryptionMethod Aes256 -SecurePassword $securePassword -PreserveDirectoryRoot
+            $message = @(
+                ''
+                "Encrypted copy of the report: $zipPath"
+                "Password: $password"
+                'Send the password by a different route from the zip, for example by phone. This script doesn''t save it.'
+                'Open the zip with 7-Zip or another tool that handles AES-256 zip files. Windows File Explorer can''t open it.'
+                ''
+            )
+            Write-Information -MessageData ($message -join [Environment]::NewLine) -InformationAction Continue
+        } catch {
+            Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
+            Write-Warning "Couldn't create the encrypted zip: $($_.Exception.Message) The report is still in $reportPath."
+        }
     }
 
     $ari = {
@@ -2711,8 +2749,8 @@ function Save-Output {
             Created by Install-Assessment.ps1 __SCRIPT_VERSION__ on __CREATED_UTC__. Contains no secrets.
             Run it in a new PowerShell 7 window (not the one used for ZTA), as __WINDOWS_ACCOUNT__.
 
-            Each run writes to a new dated folder under Reports. Add any Invoke-ARI options after the script name,
-            for example:
+            Each run writes to a new dated folder under Reports, then packs it into an encrypted zip and shows the
+            zip's password once. Add any Invoke-ARI options after the script name, for example:
                 & '.\Start-ARI.ps1' -IncludeTags
         #>
         $ErrorActionPreference = 'Stop'
@@ -2734,6 +2772,39 @@ function Save-Output {
             Invoke-ARI -TenantID '__TENANT_ID__' -SecurityCenter -ReportDir $reportPath @args
         } finally {
             $null = Disconnect-AzAccount -Scope Process -ErrorAction SilentlyContinue
+        }
+
+        <#
+            Packs the run's folder into an AES-256 encrypted zip next to it, under a new random password. The
+            password is shown once and not saved. The folder stays, so the report can still be read here.
+        #>
+        $zipPath = $reportPath + '.zip'
+        if (-not (Get-ChildItem -LiteralPath $reportPath -Recurse -File | Select-Object -First 1)) {
+            Write-Warning "The run didn't write any files to $reportPath, so there's nothing to zip."
+            return
+        }
+        try {
+            Import-Module 7Zip4Powershell
+            <# 24 characters from 56 that are easy to tell apart, so about 139 bits, in groups of four. #>
+            $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+            $password = (1..6 | ForEach-Object {
+                    -join (1..4 | ForEach-Object { $alphabet[[System.Security.Cryptography.RandomNumberGenerator]::GetInt32($alphabet.Length)] })
+                }) -join '-'
+            $securePassword = [securestring]::new()
+            foreach ($character in $password.ToCharArray()) { $securePassword.AppendChar($character) }
+            Compress-7Zip -Path $reportPath -ArchiveFileName $zipPath -Format Zip -EncryptionMethod Aes256 -SecurePassword $securePassword -PreserveDirectoryRoot
+            $message = @(
+                ''
+                "Encrypted copy of the report: $zipPath"
+                "Password: $password"
+                'Send the password by a different route from the zip, for example by phone. This script doesn''t save it.'
+                'Open the zip with 7-Zip or another tool that handles AES-256 zip files. Windows File Explorer can''t open it.'
+                ''
+            )
+            Write-Information -MessageData ($message -join [Environment]::NewLine) -InformationAction Continue
+        } catch {
+            Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
+            Write-Warning "Couldn't create the encrypted zip: $($_.Exception.Message) The report is still in $reportPath."
         }
     }
 
@@ -3010,6 +3081,7 @@ try {
     Write-Line -Text "      pwsh -NoProfile -ExecutionPolicy RemoteSigned -File '$(Join-Path -Path $OutputPath -ChildPath 'Start-ARI.ps1')'" -Colour 'White'
     Write-Line
     Write-Line -Text "  Each run saves its report to a new dated folder in $(Join-Path -Path $OutputPath -ChildPath 'Reports')."
+    Write-Line -Text '  It also saves an encrypted zip of that folder and shows the password once, so copy it when the run ends.'
     Write-Line -Text "  The certificate expires on $($certificate.NotAfter.ToString('d MMMM yyyy')). Run this script again in the last 30 days to renew it."
     Write-Line
 } catch {
