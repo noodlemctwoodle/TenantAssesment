@@ -927,6 +927,36 @@ function Get-ZtPinnedModule {
     return $fallback
 }
 
+function Get-ManifestModuleVersion {
+    <#
+    .SYNOPSIS
+        Reads ModuleVersion from a module manifest without running it.
+    .DESCRIPTION
+        Some manifests, such as ExchangeOnlineManagement's, choose values with if statements. Import-PowerShellDataFile
+        refuses those with a terminating error, so this reads the manifest's syntax tree instead and only looks at
+        the ModuleVersion entry.
+    .PARAMETER Path
+        Full path to the .psd1 file.
+    .OUTPUTS
+        System.Version, or $null if the manifest has no ModuleVersion that can be read.
+    #>
+    [OutputType([version])]
+    param([string] $Path)
+    $tokens = $null
+    $parseErrors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref] $tokens, [ref] $parseErrors)
+    $table = $ast.Find({ param($Node) $Node -is [System.Management.Automation.Language.HashtableAst] }, $false)
+    if ($null -eq $table) { return $null }
+    foreach ($pair in $table.KeyValuePairs) {
+        $key = $pair.Item1
+        if ($key -isnot [System.Management.Automation.Language.StringConstantExpressionAst] -or $key.Value -ne 'ModuleVersion') { continue }
+        $text = $pair.Item2.Find({ param($Node) $Node -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true)
+        $version = $null
+        if ($text -and [version]::TryParse($text.Value, [ref] $version)) { return $version }
+    }
+    return $null
+}
+
 function Install-AssessmentDependency {
     <#
     .SYNOPSIS
@@ -957,10 +987,7 @@ function Install-AssessmentDependency {
         <# Get-Module doesn't search ZTA's folder outside ZTA, so read the module manifests there directly. #>
         $moduleFolder = Join-Path -Path $script:ZtModuleCache -ChildPath $module.Name
         $installed = @(Get-ChildItem -Path $moduleFolder -Filter "$($module.Name).psd1" -Recurse -Depth 1 -File -ErrorAction SilentlyContinue |
-                Where-Object {
-                    $data = Import-PowerShellDataFile -Path $_.FullName -ErrorAction SilentlyContinue
-                    $data -and [version] $data['ModuleVersion'] -eq [version] $module.Version
-                })
+                Where-Object { (Get-ManifestModuleVersion -Path $_.FullName) -eq [version] $module.Version })
         if ($installed.Count -gt 0) {
             Write-Ok "$($module.Name) $($module.Version) is in ZTA's module folder."
             continue
