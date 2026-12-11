@@ -1,4 +1,6 @@
-# Zero Trust Assessment and Azure Resource Inventory: install and run guide
+# Assessment Launcher: install and run guide
+
+Assessment Launcher sets up one certificate-only sign-in for the Microsoft Zero Trust Assessment (ZTA) and Azure Resource Inventory (ARI), runs them, and saves each run's report in an encrypted zip.
 
 ## Contents
 
@@ -87,23 +89,25 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned -Force
 Get-ExecutionPolicy -List
 ```
 
-3. Copy the script into `C:\TenantAssessment` and unblock it. Paste the block, and when it asks, paste the full path of the `Install-Assessment.ps1` you saved. To get the path, right-click the file in File Explorer and choose **Copy as path** (on Windows 10, hold Shift while you right-click). Keep `C:\TenantAssessment` on a local disk, not a shared, network or synced folder, because the script saves its output and reports next to itself.
+3. Copy the script into `C:\AssessmentLauncher` and unblock it. Paste the block, and when it asks, paste the full path of the `Install-Assessment.ps1` you saved. To get the path, right-click the file in File Explorer and choose **Copy as path** (on Windows 10, hold Shift while you right-click). Keep `C:\AssessmentLauncher` on a local disk, not a shared, network or synced folder, because the script saves its output and reports next to itself.
+
+If you already set up from `C:\TenantAssessment` (the folder name this guide used before), keep using that folder: copy the new script there instead, and use it in place of `C:\AssessmentLauncher` in the commands below. Its `output` folder, reports and `install-record.json` stay where they are, and `-Remove` must be run from that folder.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
     $source = (Read-Host -Prompt 'Full path to Install-Assessment.ps1').Trim().Trim('"')
-    New-Item -Path C:\TenantAssessment -ItemType Directory -Force | Out-Null
-    Copy-Item -LiteralPath $source -Destination C:\TenantAssessment\Install-Assessment.ps1 -Force
-    Unblock-File -Path C:\TenantAssessment\Install-Assessment.ps1
-    Get-Item -Path C:\TenantAssessment\Install-Assessment.ps1
+    New-Item -Path C:\AssessmentLauncher -ItemType Directory -Force | Out-Null
+    Copy-Item -LiteralPath $source -Destination C:\AssessmentLauncher\Install-Assessment.ps1 -Force
+    Unblock-File -Path C:\AssessmentLauncher\Install-Assessment.ps1
+    Get-Item -Path C:\AssessmentLauncher\Install-Assessment.ps1
 }
 ```
 
 4. Run the setup. If PowerShell 7.7.1 or the Visual C++ Redistributable is missing, the script installs it first, and Windows asks you to approve. It then carries on in its own clean PowerShell 7 session with the same execution policy.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\TenantAssessment\Install-Assessment.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\AssessmentLauncher\Install-Assessment.ps1
 ```
 
 It asks for the tenant ID, whether to include SharePoint (default no), the Azure scope (press Enter to cover all subscriptions) and the app's owners (optional: press Enter to leave them as they are; ZTA flags privileged apps with fewer than two owners). You sign in twice, once for Microsoft Graph and once for Azure. Check the plan, then type `y`.
@@ -111,7 +115,7 @@ It asks for the tenant ID, whether to include SharePoint (default no), the Azure
 To skip the tenant ID question, replace the zeros with your tenant ID and paste this instead. The script still asks the other questions, and pressing Enter accepts each default.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAssessment\Install-Assessment.ps1' -TenantId '00000000-0000-0000-0000-000000000000'"
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\AssessmentLauncher\Install-Assessment.ps1' -TenantId '00000000-0000-0000-0000-000000000000'"
 ```
 
 **What the script sets up:**
@@ -130,10 +134,10 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAs
 
 Run each tool when you're ready, from a new PowerShell window, as the same Windows account that ran the setup. Each command starts its own clean session, signs in with the certificate, and signs out and clears its cached state when it finishes, even after an error.
 
-1. Run the Zero Trust Assessment. Each run saves its report to a new dated folder in `C:\TenantAssessment\output\Reports`, which you should treat as Highly Confidential. When the run finishes, the script also saves an encrypted zip of that folder and shows the zip's password once (see [Encrypted copy of each run](#encrypted-copy-of-each-run)).
+1. Run the Zero Trust Assessment. Each run saves its report to a new dated folder in `C:\AssessmentLauncher\output\Reports`, which you should treat as Highly Confidential. When the run finishes, the script also saves an encrypted zip of that folder and shows the zip's password once (see [Encrypted copy of each run](#encrypted-copy-of-each-run)).
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAssessment\output\Start-ZTA.ps1' -Days 7 -DisableTelemetry"
+pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\AssessmentLauncher\output\Start-ZTA.ps1' -Days 7 -DisableTelemetry"
 ```
 
 `-Days 7` and `-DisableTelemetry` are optional. Anything after the script name goes to `Invoke-ZtAssessment`, so the options in the Advanced section's run steps work here too.
@@ -141,7 +145,7 @@ pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAssessment\o
 2. Run Azure Resource Inventory the same way. It saves its workbook and diagram to a new dated folder in the same Reports folder, plus an encrypted zip of that folder with its own password.
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\TenantAssessment\output\Start-ARI.ps1'"
+pwsh -NoProfile -ExecutionPolicy RemoteSigned -Command "& 'C:\AssessmentLauncher\output\Start-ARI.ps1'"
 ```
 
 When both have finished, review the results as described in Step 4.
@@ -154,7 +158,7 @@ The certificate lasts 6 months. In its last 30 days, repeat steps 1 and 4 of Ste
 
 ### Zero Trust Assessment output
 
-The report opens in your browser when the run finishes. Each run of `Start-ZTA.ps1` writes to a new dated folder, `C:\TenantAssessment\output\Reports\ZTA-<date and time>`. If you ran ZTA by hand, it's the `-Path` folder you chose. Inside that folder:
+The report opens in your browser when the run finishes. Each run of `Start-ZTA.ps1` writes to a new dated folder, `C:\AssessmentLauncher\output\Reports\ZTA-<date and time>`. If you ran ZTA by hand, it's the `-Path` folder you chose. Inside that folder:
 
 | File or folder | What it is | Sensitivity |
 | --- | --- | --- |
@@ -176,7 +180,7 @@ To regenerate the report without collecting the data again, connect by hand (see
 
 ### Azure Resource Inventory output
 
-Each run of `Start-ARI.ps1` writes to a new dated folder, `C:\TenantAssessment\output\Reports\ARI-<date and time>`. If you ran ARI by hand, it's the `-ReportDir` folder, or `C:\AzureResourceInventory` if you didn't set one. Inside that folder:
+Each run of `Start-ARI.ps1` writes to a new dated folder, `C:\AssessmentLauncher\output\Reports\ARI-<date and time>`. If you ran ARI by hand, it's the `-ReportDir` folder, or `C:\AzureResourceInventory` if you didn't set one. Inside that folder:
 
 | File or folder | What it is | Sensitivity |
 | --- | --- | --- |
@@ -202,22 +206,22 @@ The Start scripts encrypt the zip with PowerShell 7.7.1 itself, so no extra modu
 To open the zip in PowerShell 7.7.1 or later, which asks for the password without showing it:
 
 ```powershell
-$zip = 'C:\TenantAssessment\output\Reports\ZTA-2026-12-11-105300.zip'
+$zip = 'C:\AssessmentLauncher\output\Reports\ZTA-2026-12-11-105300.zip'
 $options = [System.IO.Compression.ZipExtractionOptions]::new()
 $options.Password = (Read-Host -Prompt 'Zip password' -MaskInput).ToCharArray()
-[System.IO.Compression.ZipFile]::ExtractToDirectory($zip, 'C:\TenantAssessment\extracted', $options)
+[System.IO.Compression.ZipFile]::ExtractToDirectory($zip, 'C:\AssessmentLauncher\extracted', $options)
 ```
 
 Or with the `tar` command built into Windows, in any terminal. The folder after `-C` must already exist, and the password is visible on the command line while it runs:
 
 ```powershell
-tar -xf 'C:\TenantAssessment\output\Reports\ZTA-2026-12-11-105300.zip' --passphrase '<password>' -C 'C:\TenantAssessment\extracted'
+tar -xf 'C:\AssessmentLauncher\output\Reports\ZTA-2026-12-11-105300.zip' --passphrase '<password>' -C 'C:\AssessmentLauncher\extracted'
 ```
 
 To make the zip by hand, in PowerShell 7.7.1 or later:
 
 ```powershell
-$folder = 'C:\TenantAssessment\output\Reports\ZTA-2026-12-11-105300'
+$folder = 'C:\AssessmentLauncher\output\Reports\ZTA-2026-12-11-105300'
 $options = [System.IO.Compression.ZipFileCreationOptions]::new()
 $options.Password = (Read-Host -Prompt 'Password for the zip' -MaskInput).ToCharArray()
 $options.EncryptionMethod = [System.IO.Compression.ZipEncryptionMethod]::Aes256
@@ -230,7 +234,7 @@ $options.IncludeBaseDirectory = $true
 Once the engagement is over, remove everything the setup script created and installed. Close every PowerShell 7 window, open **Windows PowerShell** and paste:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\TenantAssessment\Install-Assessment.ps1 -Remove
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File C:\AssessmentLauncher\Install-Assessment.ps1 -Remove
 ```
 
 It asks for the tenant ID and shows everything it found before it removes anything:
@@ -244,7 +248,7 @@ If a PowerShell 7 window is still open, the script removes everything else and t
 
 Then:
 
-1. Delete the Reports folder (C:\\TenantAssessment\\output\\Reports) and any support packages when the agreed retention period ends (see [Data security](#data-security)).
+1. Delete the Reports folder (C:\\AssessmentLauncher\\output\\Reports) and any support packages when the agreed retention period ends (see [Data security](#data-security)).
 2. Delete the PSFramework logs from the run, in `%APPDATA%\PowerShell\PSFramework\Logs`. Other tools that use PSFramework may log there too, so remove only the files from your run.
 3. Remove any extra roles you granted for the assessment, and deactivate any PIM roles you activated.
 4. If you used a dedicated VM, delete it.
@@ -287,7 +291,7 @@ This data also ends up outside the report folder, not just in the `-Path` folder
 
 - Agree in writing with the tenant owner what will be collected, where it will be kept, who can see it, and when it will be deleted. For a customer tenant, check with your data protection lead whether a DPIA or a data processing agreement is needed under UK GDPR.
 - Run it on a dedicated machine or VM with full-disk encryption (BitLocker), not a shared or personal device.
-- Write the output to a local folder that **doesn't sync to the cloud**. Desktop and Documents often sync to OneDrive, so use something like `C:\TenantAssessment` instead. Keep it out of Dropbox and Google Drive folders too.
+- Write the output to a local folder that **doesn't sync to the cloud**. Desktop and Documents often sync to OneDrive, so use something like `C:\AssessmentLauncher` instead. Keep it out of Dropbox and Google Drive folders too.
 - Collect only what you need: use the least-privileged roles (Global Reader, not Global Administrator), use `-Days` to shorten the sign-in lookback, use `-Pillar` if you only need some areas, use ARI's -SubscriptionID or -ManagementGroup to limit the inventory, and add `-DisableTelemetry`.
 
 ### During and straight after the run
@@ -329,7 +333,7 @@ This data also ends up outside the report folder, not just in the `-Path` folder
 | Windows shows "Automatic file downloads: PowerShell is downloading from" your OneDrive account while setup or ZTA runs | Documents is in OneDrive and the module files are online-only, so PowerShell downloads each one as it reads it | Let it finish. To stop it happening, right-click `Documents\PowerShell\Modules` in File Explorer and choose "Always keep on this device" (setup 1.0.1 does this for you). If you blocked PowerShell from the notification, allow it again in Settings > Privacy & security > Automatic file downloads |
 | `Cannot remove package path ...\Az.Accounts\5.5.5. The previous package contents have been restored.` | Windows wouldn't let PSResourceGet delete the old copy, because another PowerShell or VS Code window has the module loaded, or OneDrive is still downloading or syncing its files | Close other PowerShell and VS Code windows, wait until OneDrive shows the folder as up to date, then run setup again |
 | `Install-Assessment.ps1 cannot be loaded because running scripts is disabled on this system` | Windows PowerShell blocks all scripts by default (the Restricted execution policy) | In the same window, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned -Force`, then run the script again |
-| `Install-Assessment.ps1 is not digitally signed` | The file is marked as downloaded from the internet, or it's on a shared or network drive | Run `Unblock-File -Path .\Install-Assessment.ps1`. If it still fails, copy the script to a local folder such as `C:\TenantAssessment` |
+| `Install-Assessment.ps1 is not digitally signed` | The file is marked as downloaded from the internet, or it's on a shared or network drive | Run `Unblock-File -Path .\Install-Assessment.ps1`. If it still fails, copy the script to a local folder such as `C:\AssessmentLauncher` |
 | `The setting is overridden by a policy defined at a more specific scope` | Group Policy sets the execution policy on this machine, and it always wins | Ask your IT team to allow the script, or to sign it with a code-signing certificate the machine trusts |
 | `Start-ZTA.ps1` or `Start-ARI.ps1` stops with a `#requires` error for version 7.7.1 | It was started from Windows PowerShell 5.1 or an older PowerShell 7 | Run the setup script again, which installs PowerShell 7.7.1, then use the pwsh command in Step 3 |
 | `Import-Module AzureResourceInventory` says the module isn't found | ARI isn't installed for this user | Install it (see Advanced), then start a fresh `pwsh -NoProfile` session |
@@ -349,7 +353,7 @@ Find-PSResource -Name ZeroTrustAssessment -Repository PSGallery
 
 If the feed genuinely needs a sign-in, install the Azure Artifacts credential provider instead (`iex "& { $(irm https://aka.ms/install-artifacts-credprovider.ps1) }"`), then sign in once with `Find-PSResource` before you run the assessment.
 
-**Where to look for detail:** `<report folder>\zt-export\logs\<run>\` holds `1-export_progress.log`, `2-database_progress.log` and `3-test_progress.log`, plus a log for each collector and test. If a run fails, capture a support package in the **same** session before you close it: `New-PSFSupportPackage -Path C:\TenantAssessment\support -Force`. Treat it as sensitive.
+**Where to look for detail:** `<report folder>\zt-export\logs\<run>\` holds `1-export_progress.log`, `2-database_progress.log` and `3-test_progress.log`, plus a log for each collector and test. If a run fails, capture a support package in the **same** session before you close it: `New-PSFSupportPackage -Path C:\AssessmentLauncher\support -Force`. Treat it as sensitive.
 
 For ARI, run `Invoke-ARI` again with `-Debug` to see what it's collecting and where it stops.
 
@@ -480,10 +484,10 @@ Connect-ZtAssessment -ClientId (Read-Host -Prompt 'Client ID') -TenantId (Read-H
 
 #### Run the Zero Trust Assessment
 
-Point the run at a new, empty folder inside your protected storage location (see [Data security](#data-security)). The commands below create a new dated folder under TenantAssessment\\output\\Reports for every run, the same Reports folder the Start scripts use.
+Point the run at a new, empty folder inside your protected storage location (see [Data security](#data-security)). The commands below create a new dated folder under AssessmentLauncher\\output\\Reports for every run, the same Reports folder the Start scripts use.
 
 ```powershell
-Invoke-ZtAssessment -Path "C:\TenantAssessment\output\Reports\ZTA-$(Get-Date -Format 'yyyy-MM-dd-HHmmss')"
+Invoke-ZtAssessment -Path "C:\AssessmentLauncher\output\Reports\ZTA-$(Get-Date -Format 'yyyy-MM-dd-HHmmss')"
 ```
 
 If the folder isn't empty, the module offers to delete its contents. In CI it deletes them without asking. Never point `-Path` at a folder that holds anything else.
@@ -504,17 +508,17 @@ While it runs, a progress dashboard opens in your browser. Leave the PowerShell 
 A typical run with less data collected and no telemetry:
 
 ```powershell
-Invoke-ZtAssessment -Path "C:\TenantAssessment\output\Reports\ZTA-$(Get-Date -Format 'yyyy-MM-dd-HHmmss')" -Days 7 -DisableTelemetry
+Invoke-ZtAssessment -Path "C:\AssessmentLauncher\output\Reports\ZTA-$(Get-Date -Format 'yyyy-MM-dd-HHmmss')" -Days 7 -DisableTelemetry
 ```
 
 #### Run Azure Resource Inventory
 
-ARI signs in by itself and inventories every subscription the account can read. Run it in its own clean session, not the one you used for ZTA, because the two tools load different versions of some modules. Each command below saves to a new dated folder under TenantAssessment\\output\\Reports.
+ARI signs in by itself and inventories every subscription the account can read. Run it in its own clean session, not the one you used for ZTA, because the two tools load different versions of some modules. Each command below saves to a new dated folder under AssessmentLauncher\\output\\Reports.
 
 **Interactive sign-in.** Each command asks for the tenant ID, then opens the Azure sign-in.
 
 ```powershell
-pwsh -NoProfile -Command "Invoke-ARI -TenantID (Read-Host -Prompt 'Tenant ID') -ReportDir ('C:\TenantAssessment\output\Reports\ARI-{0}' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss')) -SecurityCenter"
+pwsh -NoProfile -Command "Invoke-ARI -TenantID (Read-Host -Prompt 'Tenant ID') -ReportDir ('C:\AssessmentLauncher\output\Reports\ARI-{0}' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss')) -SecurityCenter"
 ```
 
 **App-only sign-in (Windows).** If you used the setup script, run `Start-ARI.ps1` as in Step 3. To do the same by hand, start a clean session first:
@@ -534,7 +538,7 @@ Then paste this block into it. It asks for the tenant ID, client ID and certific
     $null = Disable-AzContextAutosave -Scope Process
     $null = Connect-AzAccount -ServicePrincipal -Tenant $tenantId -ApplicationId $clientId -CertificateThumbprint $thumbprint
     try {
-        Invoke-ARI -TenantID $tenantId -ReportDir ('C:\TenantAssessment\output\Reports\ARI-{0}' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss')) -SecurityCenter
+        Invoke-ARI -TenantID $tenantId -ReportDir ('C:\AssessmentLauncher\output\Reports\ARI-{0}' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss')) -SecurityCenter
     }
     finally {
         $null = Disconnect-AzAccount -Scope Process

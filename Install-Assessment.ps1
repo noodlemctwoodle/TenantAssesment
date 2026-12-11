@@ -123,7 +123,7 @@
 .NOTES
     Version     1.1.0
     Author      Toby G
-    Project     https://github.com/noodlemctwoodle/TenantAssesment
+    Project     https://github.com/noodlemctwoodle/assessment-launcher
 
     Release notes
       1.0.0  First release. Sets up one certificate-only service principal for ZTA and ARI, installs the
@@ -150,7 +150,7 @@
       account and the machine as privileged.
 
 .LINK
-    https://github.com/noodlemctwoodle/TenantAssesment
+    https://github.com/noodlemctwoodle/assessment-launcher
 
 .LINK
     https://github.com/microsoft/zerotrustassessment
