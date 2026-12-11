@@ -353,19 +353,34 @@ function Write-Info {
     Write-Line -Text "    $Text"
 }
 
+function Write-Question {
+    <#
+    .SYNOPSIS
+        Starts a question with a blank line, a highlighted title and the lines that explain it.
+    .PARAMETER Title
+        A short name for the setting, for example "Azure scope".
+    .PARAMETER Line
+        The lines that explain the choice, one per item.
+    #>
+    param([string] $Title, [string[]] $Line = @())
+    Write-Line
+    Write-Line -Text "    $Title" -Colour 'White'
+    foreach ($item in $Line) { Write-Info -Text $item }
+}
+
 function Read-YesNo {
     <#
     .SYNOPSIS
         Asks a yes or no question and keeps asking until it gets a valid answer.
     .PARAMETER Question
-        The question to show, without the [Y/n] hint.
+        The question to show, without the (y/n) hint.
     .PARAMETER Default
         The answer used when the person just presses Enter.
     .OUTPUTS
         System.Boolean. $true for yes, $false for no.
     #>
     param([string] $Question, [bool] $Default)
-    $hint = if ($Default) { '[Y/n]' } else { '[y/N]' }
+    $hint = if ($Default) { '(y/n) [Enter = yes]' } else { '(y/n) [Enter = no]' }
     while ($true) {
         $answer = Read-Host -Prompt "    $Question $hint"
         if ([string]::IsNullOrWhiteSpace($answer)) { return $Default }
@@ -384,9 +399,9 @@ function Read-TenantId {
     .OUTPUTS
         System.String. The tenant ID in lower case.
     #>
-    Write-Info 'Your tenant ID is on the Overview page of the Microsoft Entra admin center.'
+    Write-Question -Title 'Tenant' -Line 'Your tenant ID is on the Overview page of the Microsoft Entra admin center.'
     while ($true) {
-        $answer = (Read-Host -Prompt '    Tenant ID').Trim()
+        $answer = (Read-Host -Prompt '    Tenant ID (required)').Trim()
         if ($answer -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$') { return $answer.ToLowerInvariant() }
         Write-Warning 'That is not a tenant ID. It looks like 00000000-0000-0000-0000-000000000000.'
     }
@@ -402,9 +417,11 @@ function Read-AzureScope {
     .OUTPUTS
         System.String[]. 'all', subscription IDs or management group IDs, exactly as typed.
     #>
-    Write-Info 'Azure read-only access (Reader, Security Reader, Cost Management Reader).'
-    Write-Info 'Press Enter to cover all subscriptions, or type one or more subscription IDs separated by commas.'
-    $answer = Read-Host -Prompt '    Azure scope'
+    Write-Question -Title 'Azure scope' -Line @(
+        'Where the app gets read-only Azure access (Reader, Security Reader, Cost Management Reader).'
+        'Press Enter for all subscriptions, or type subscription IDs separated by commas.'
+    )
+    $answer = Read-Host -Prompt '    Azure scope [Enter = all subscriptions]'
     if ([string]::IsNullOrWhiteSpace($answer)) { return @('all') }
     return @($answer -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
@@ -418,9 +435,12 @@ function Read-Owner {
     .OUTPUTS
         System.String[]. The UPNs typed, or an empty array.
     #>
-    Write-Info 'Owners can manage the app, including its certificates, so keep this to trusted admins.'
-    Write-Info 'ZTA flags privileged apps with fewer than two owners. Owners you list replace any existing owners.'
-    $answer = Read-Host -Prompt '    Owner UPNs, separated by commas (Enter to leave owners as they are)'
+    Write-Question -Title 'App owners' -Line @(
+        'Owners can manage the app, including its certificates, so keep this to trusted admins.'
+        'ZTA flags privileged apps with fewer than two owners. Owners you list replace any existing owners.'
+        'Press Enter to leave the owners as they are, or type UPNs separated by commas.'
+    )
+    $answer = Read-Host -Prompt '    Owner UPNs [Enter = keep current owners]'
     if ([string]::IsNullOrWhiteSpace($answer)) { return @() }
     return @($answer -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 }
@@ -2983,6 +3003,7 @@ try {
     Add-ZtModuleCacheToPath
 
     Write-Step 'Settings'
+    if (-not $Force) { Write-Info 'Press Enter at any question to use the default shown in [Enter = ...].' }
     if (-not $TenantId) {
         if ($Force) { throw '-TenantId is required with -Force.' }
         $TenantId = Read-TenantId
@@ -2992,7 +3013,10 @@ try {
     <# Only ask questions for settings that weren't passed in. -Force means never ask. #>
     $includeSpo = [bool] $IncludeSharePoint
     if (-not $PSBoundParameters.ContainsKey('IncludeSharePoint') -and -not $Force) {
-        Write-Info 'ZTA SharePoint checks need Sites.FullControl.All (full control of every site) and an exportable key.'
+        Write-Question -Title 'SharePoint checks' -Line @(
+            'ZTA''s SharePoint checks need Sites.FullControl.All (full control of every site) and an exportable key.'
+            'Leave them out unless you need them.'
+        )
         $includeSpo = Read-YesNo -Question 'Include the SharePoint checks?' -Default $false
     }
 
